@@ -126,7 +126,11 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     // ── SDK robot OrionStar (navigation vers un point de la carte) ───────
-    implementation(files("libs/robotservice.jar"))
+    // SDK AgentOS : IA intégrée du robot (accueil) + RobotService (déplacements, suivi du regard),
+    // qui remplace l'ancien libs/robotservice.jar. Version liée à la ROM du robot (V12.6 → 0.4.12).
+    implementation("com.orionstar.agent:sdk:0.4.12-SNAPSHOT")
+    // Requis par robotservice.jar (PersonApi) mais non embarqué dans le jar.
+    implementation("com.google.code.gson:gson:2.11.0")
 
     // ── DataStore (persistance clé/valeur, équivalent localStorage) ─────
     implementation("androidx.datastore:datastore-preferences:1.1.1")

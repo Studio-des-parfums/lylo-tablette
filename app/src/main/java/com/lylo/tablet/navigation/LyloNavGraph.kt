@@ -84,6 +84,11 @@ fun LyloNavGraph(
     NavHost(navController = navController, startDestination = LyloDestinations.HOME) {
 
         composable(LyloDestinations.HOME) {
+            // « Oui, allons-y » dit à l'IA du robot = clic sur Commencer.
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                com.lylo.tablet.robot.RobotAgent.onStartRequested = { navController.navigate(LyloDestinations.CONFIGURE) }
+                onDispose { com.lylo.tablet.robot.RobotAgent.onStartRequested = null }
+            }
             HomeScreen(
                 user = user,
                 currentLanguage = currentLanguage,
