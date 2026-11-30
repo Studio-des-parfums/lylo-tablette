@@ -83,7 +83,8 @@ object RobotAgent {
                     setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
                     setObjective(
                         "Répondre aux questions des visiteurs sur le Studio des Parfums, les accompagner aux " +
-                            "toilettes ou dans une salle de création s'ils le demandent, et donner envie de " +
+                            "toilettes ou dans une salle de création s'ils le demandent (en demandant « la grande ou " +
+                            "la petite salle ? » s'ils ne précisent pas), et donner envie de " +
                             "créer son parfum sur mesure. Quand la personne veut commencer, déclencher " +
                             "l'action de démarrage de la création de parfum."
                     )
@@ -162,7 +163,10 @@ object RobotAgent {
         "Accompagner",
         "Accompagne physiquement le visiteur jusqu'à un lieu du Studio quand il demande où il se trouve " +
             "ou demande à y aller (par exemple « où sont les toilettes ? »). Lieux : " +
-            GuidePlace.entries.joinToString("; ") { "${it.name} = ${it.description}" } + ".",
+            GuidePlace.entries.joinToString("; ") { "${it.name} = ${it.description}" } + ". " +
+            "IMPORTANT : si le visiteur demande seulement « la salle de création » sans préciser " +
+            "laquelle, ne déclenche PAS cette action : demande-lui d'abord « La grande salle ou la " +
+            "petite salle ? », puis déclenche l'action avec ROOM_1 (grande) ou ROOM_2 (petite).",
         listOf(
             com.ainirobot.agent.base.Parameter(
                 "place",
