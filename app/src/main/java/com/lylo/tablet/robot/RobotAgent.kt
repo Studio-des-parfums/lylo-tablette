@@ -13,9 +13,24 @@ import com.ainirobot.agent.action.Action
 import com.ainirobot.agent.action.ActionExecutor
 import com.ainirobot.agent.action.Actions
 import com.lylo.tablet.data.LocalPrefs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private const val TAG = "RobotAgent"
 private const val ACTION_START = "com.lylo.tablet.START_PERFUME_CREATION"
+private const val ACTION_GUIDE = "com.lylo.tablet.GUIDE_TO_PLACE"
+/** Pause sur place avant le retour du robot à sa station. */
+private const val GUIDE_RETURN_DELAY_MS = 8_000L
+
+/**
+ * Lieux vers lesquels l'IA du robot peut accompagner un visiteur depuis l'accueil.
+ * [mapPoint] = nom EXACT du point sur la carte du robot (casse/accents ignorés).
+ */
+private enum class GuidePlace(val mapPoint: String, val description: String, val fr: String, val en: String) {
+    WC("wc", "les toilettes (WC)", "les toilettes", "the restrooms"),
+    ROOM_1("salle 1", "la salle de création 1, la grande salle", "la grande salle de création", "the large creation room"),
+    ROOM_2("salle 2", "la salle de création 2, la petite salle", "la petite salle de création", "the small creation room"),
+}
 
 /**
  * Accueil par l'IA intégrée du robot (SDK AgentOS), alternative à l'accueil LiveKit + OpenAI
@@ -67,13 +82,15 @@ object RobotAgent {
                     )
                     setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
                     setObjective(
-                        "Répondre aux questions des visiteurs sur le Studio des Parfums et donner envie de " +
+                        "Répondre aux questions des visiteurs sur le Studio des Parfums, les accompagner aux " +
+                            "toilettes ou dans une salle de création s'ils le demandent, et donner envie de " +
                             "créer son parfum sur mesure. Quand la personne veut commencer, déclencher " +
                             "l'action de démarrage de la création de parfum."
                     )
                     registerAction(Actions.SAY)
                     registerAction(Actions.KNOWLEDGE_QA)
                     registerAction(startAction())
+                    registerAction(guideAction())
                     setOnAgentStatusChangedListener(object : OnAgentStatusChangedListener {
                         override fun onStatusChanged(status: String, message: String?): Boolean {
                             Log.d(TAG, "Agent status=$status message=$message")
@@ -126,6 +143,69 @@ object RobotAgent {
             AgentCore.isDisablePlan = !active
         }.onFailure { Log.w(TAG, "Bascule micro/IA impossible", it) }
         Log.d(TAG, "Accueil IA robot actif=$active (home=$onHome engine=$engine)")
+    }
+
+    /** Langue des phrases d'accompagnement ("fr" / "en"), celle choisie sur l'accueil. */
+    private fun guideLanguage(): String = if (GreetingPlayer.language == "en") "en" else "fr"
+
+    private fun say(text: String) {
+        runCatching { AgentCore.tts(text, 180_000L, null) }
+            .onFailure { Log.w(TAG, "TTS impossible", it) }
+    }
+
+    /**
+     * « Où sont les toilettes ? » → le robot annonce qu'il accompagne, se déplace vers le point
+     * de la carte, annonce l'arrivée, puis retourne seul à sa station après [GUIDE_RETURN_DELAY_MS].
+     */
+    private fun guideAction() = Action(
+        ACTION_GUIDE,
+        "Accompagner",
+        "Accompagne physiquement le visiteur jusqu'à un lieu du Studio quand il demande où il se trouve " +
+            "ou demande à y aller (par exemple « où sont les toilettes ? »). Lieux : " +
+            GuidePlace.entries.joinToString("; ") { "${it.name} = ${it.description}" } + ".",
+        listOf(
+            com.ainirobot.agent.base.Parameter(
+                "place",
+                com.ainirobot.agent.base.ParameterType.ENUM,
+                "Lieu demandé par le visiteur",
+                true,
+                GuidePlace.entries.map { it.name },
+            )
+        ),
+        object : ActionExecutor {
+            override fun onExecute(action: Action, params: Bundle?): Boolean {
+                val place = GuidePlace.entries.firstOrNull { it.name == params?.getString("place") }
+                Log.d(TAG, "Action Accompagner place=$place")
+                action.notify()
+                if (place == null) return true
+                main.post { startGuide(place) }
+                return true
+            }
+        },
+    )
+
+    private var guideJob: kotlinx.coroutines.Job? = null
+
+    private fun startGuide(place: GuidePlace) {
+        if (RobotController.navigation.value is RobotController.NavigationState.Moving) return
+        val en = guideLanguage() == "en"
+        say(if (en) "Follow me, I'll take you to ${place.en}." else "Suivez-moi, je vous accompagne vers ${place.fr}.")
+        RobotController.navigateTo(place.mapPoint)
+        guideJob?.cancel()
+        guideJob = kotlinx.coroutines.MainScope().launch {
+            val result = RobotController.navigation.first {
+                it is RobotController.NavigationState.Arrived || it is RobotController.NavigationState.Failed
+            }
+            RobotController.clearNavigationResult()
+            if (result is RobotController.NavigationState.Arrived) {
+                say(if (en) "Here we are: ${place.en}. I'm heading back to the entrance." else "Nous y voilà : ${place.fr}. Je retourne à l'accueil.")
+                kotlinx.coroutines.delay(GUIDE_RETURN_DELAY_MS)
+                RobotController.returnToCharge()
+            } else {
+                Log.w(TAG, "Accompagnement impossible : $result")
+                say(if (en) "Sorry, I can't go there right now. Our team will show you the way." else "Désolée, je ne peux pas m'y rendre pour le moment. Notre équipe va vous indiquer le chemin.")
+            }
+        }
     }
 
     private fun startAction() = Action(
