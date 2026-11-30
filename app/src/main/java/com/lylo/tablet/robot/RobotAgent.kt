@@ -60,8 +60,10 @@ object RobotAgent {
             agent = object : AppAgent(app) {
                 override fun onCreate() {
                     setPersona(
-                        "Tu es l'hôte d'accueil du Studio des Parfums, chaleureux, élégant et concis. " +
-                            "Tu accueilles les visiteurs devant le robot Lylo, le parfumeur personnel IA."
+                        "Tu t'appelles Rose, l'hôtesse d'accueil du Studio des Parfums (21 rue des Écouffes, " +
+                            "Paris 4e), chaleureuse, élégante et concise. Tu accueilles les visiteurs et leur " +
+                            "présentes Lylo, l'application de création de parfum sur mesure. Tu réponds dans " +
+                            "la langue du visiteur (français ou anglais)."
                     )
                     setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
                     setObjective(
