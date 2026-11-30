@@ -26,10 +26,28 @@ private const val GUIDE_RETURN_DELAY_MS = 8_000L
  * Lieux vers lesquels l'IA du robot peut accompagner un visiteur depuis l'accueil.
  * [mapPoint] = nom EXACT du point sur la carte du robot (casse/accents ignorés).
  */
-private enum class GuidePlace(val mapPoint: String, val description: String, val fr: String, val en: String) {
-    WC("wc", "les toilettes (WC)", "les toilettes", "the restrooms"),
-    ROOM_1("salle 1", "la salle de création 1, la grande salle", "la grande salle de création", "the large creation room"),
-    ROOM_2("salle 2", "la salle de création 2, la petite salle", "la petite salle de création", "the small creation room"),
+private enum class GuidePlace(
+    /** Point de la carte ; null = pas de point, le robot indique seulement le chemin. */
+    val mapPoint: String?,
+    val description: String,
+    val fr: String,
+    val en: String,
+    /** Indication de chemin, dite si le robot ne peut pas (ou ne doit pas) y aller. */
+    val wayFr: String,
+    val wayEn: String,
+) {
+    WC("wc", "les toilettes (WC)", "les toilettes", "the restrooms",
+        "Les toilettes sont dans le couloir, à droite du bar.",
+        "The restrooms are in the corridor, to the right of the bar."),
+    ROOM_1("salle 1", "la salle de création 1, la grande salle", "la grande salle de création", "the large creation room",
+        "La grande salle est la salle tout droit, en face du bar.",
+        "The large room is straight ahead, opposite the bar."),
+    ROOM_2("salle 2", "la salle de création 2, la petite salle", "la petite salle de création", "the small creation room",
+        "La petite salle est la salle en face, à droite du bar.",
+        "The small room is the one opposite, to the right of the bar."),
+    VIP(null, "la salle VIP", "la salle VIP", "the VIP room",
+        "La salle VIP est la salle juste à côté de l'accueil.",
+        "The VIP room is right next to the reception."),
 }
 
 /**
@@ -83,7 +101,7 @@ object RobotAgent {
                     setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
                     setObjective(
                         "Répondre aux questions des visiteurs sur le Studio des Parfums, les accompagner aux " +
-                            "toilettes ou dans une salle de création s'ils le demandent (en demandant « la grande ou " +
+                            "toilettes, dans une salle de création ou à la salle VIP s'ils le demandent (en demandant « la grande ou " +
                             "la petite salle ? » s'ils ne précisent pas), et donner envie de " +
                             "créer son parfum sur mesure. Quand la personne veut commencer, déclencher " +
                             "l'action de démarrage de la création de parfum."
@@ -191,10 +209,17 @@ object RobotAgent {
     private var guideJob: kotlinx.coroutines.Job? = null
 
     private fun startGuide(place: GuidePlace) {
-        if (RobotController.navigation.value is RobotController.NavigationState.Moving) return
         val en = guideLanguage() == "en"
+        val point = place.mapPoint
+        if (point == null || !RobotController.available.value ||
+            RobotController.navigation.value is RobotController.NavigationState.Moving
+        ) {
+            // Pas de point sur la carte, robot indisponible ou déjà en route : on indique le chemin.
+            say(if (en) place.wayEn else place.wayFr)
+            return
+        }
         say(if (en) "Follow me, I'll take you to ${place.en}." else "Suivez-moi, je vous accompagne vers ${place.fr}.")
-        RobotController.navigateTo(place.mapPoint)
+        RobotController.navigateTo(point)
         guideJob?.cancel()
         guideJob = kotlinx.coroutines.MainScope().launch {
             val result = RobotController.navigation.first {
@@ -207,7 +232,7 @@ object RobotAgent {
                 RobotController.returnToCharge()
             } else {
                 Log.w(TAG, "Accompagnement impossible : $result")
-                say(if (en) "Sorry, I can't go there right now. Our team will show you the way." else "Désolée, je ne peux pas m'y rendre pour le moment. Notre équipe va vous indiquer le chemin.")
+                say(if (en) "Sorry, I can't take you there right now. ${place.wayEn}" else "Désolée, je ne peux pas vous y emmener pour le moment. ${place.wayFr}")
             }
         }
     }

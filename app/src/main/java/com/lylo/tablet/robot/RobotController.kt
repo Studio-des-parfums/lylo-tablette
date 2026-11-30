@@ -266,6 +266,8 @@ object RobotController {
             return
         }
         navigationValue = NavigationState.Moving(goal)
+        // Le retour à la station occupe le châssis : sans l'arrêter, la navigation est refusée (-6).
+        cancelReturnToCharge()
 
         fetchPlaces { places, error ->
             val resolved = when {
@@ -326,6 +328,14 @@ object RobotController {
             .getOrDefault(false)
     }
 
+    private fun cancelReturnToCharge() {
+        if (!chargeReturning) return
+        Log.d(TAG, "Retour à la station interrompu pour une nouvelle destination")
+        runCatching { robotApi.stopAutoChargeAction(CHARGE_REQUEST_ID, true) }
+            .onFailure { Log.w(TAG, "stopAutoChargeAction failed", it) }
+        chargeReturning = false
+    }
+
     fun stopNavigation() {
         @Suppress("DEPRECATION")
         runCatching { robotApi.stopNavigation(NAVIGATION_REQUEST_ID) }
@@ -338,7 +348,16 @@ object RobotController {
         if (_navigation.value !is NavigationState.Moving) navigationValue = NavigationState.Idle
     }
 
-    private fun startNavigation(goal: String) {
+    private fun startNavigation(goal: String, retried: Boolean = false) {
+        fun retryOrFail(code: Int, message: String?) {
+            if (code == -6 && !retried) {
+                Log.d(TAG, "Châssis encore occupé (-6), nouvel essai dans 1,5 s")
+                android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed({ startNavigation(goal, retried = true) }, 1_500L)
+            } else {
+                navigationValue = NavigationState.Failed(goal, message ?: errorMessage(goal, code))
+            }
+        }
         @Suppress("DEPRECATION")
         runCatching {
             val code = robotApi.startNavigation(
@@ -359,7 +378,7 @@ object RobotController {
                     @Deprecated("Deprecated in robot SDK")
                     override fun onError(errorCode: Int, errorString: String?) {
                         Log.w(TAG, "Navigation error goal=$goal code=$errorCode message=$errorString")
-                        navigationValue = NavigationState.Failed(goal, errorString ?: errorMessage(goal, errorCode))
+                        retryOrFail(errorCode, errorString)
                     }
 
                     @Deprecated("Deprecated in robot SDK")
@@ -368,9 +387,7 @@ object RobotController {
                     }
                 },
             )
-            if (code < 0) {
-                navigationValue = NavigationState.Failed(goal, errorMessage(goal, code))
-            }
+            if (code < 0) retryOrFail(code, null)
         }.onFailure {
             Log.e(TAG, "Unable to start navigation goal=$goal", it)
             navigationValue = NavigationState.Failed(goal, it.message ?: "Impossible de lancer la navigation.")
@@ -396,6 +413,7 @@ object RobotController {
     private fun errorMessage(goal: String, errorCode: Int): String = when (errorCode) {
         -10013 -> "Le robot n'est pas localisé sur la carte."
         -10014 -> "Le point \"$goal\" n'existe pas sur la carte active."
+        -6 -> "Le robot est occupé par un autre déplacement."
         else -> "Erreur de navigation ($errorCode) vers \"$goal\"."
     }
 }
