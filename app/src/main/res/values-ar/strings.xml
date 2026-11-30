@@ -391,4 +391,8 @@
     <string name="robot_go_moving">في الطريق…</string>
     <string name="robot_go_arrived">وصل الروبوت.</string>
     <string name="robot_go_failed">تعذّر على الروبوت التحرك: %1$s</string>
+    <string name="robot_settings_engine">محرك الاستقبال</string>
+    <string name="robot_settings_engine_robot_ai">ذكاء الروبوت</string>
+    <string name="robot_settings_engine_livekit">LiveKit (OpenAI)</string>
+    <string name="robot_settings_engine_hint">ذكاء الروبوت: إجابات من قاعدة معارف بوابة OrionStar. LiveKit: وكيلنا الصوتي الخاص.</string>
 </resources>

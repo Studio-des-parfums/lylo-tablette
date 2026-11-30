@@ -54,10 +54,12 @@ object GreetingPlayer {
     @Synchronized
     fun onPersonDetected() {
         if (!enabled || VoicePlayer.isPlaying) return
-        if (!soundEnabled && !ReceptionController.enabled) return
+        // Accueil LiveKit : après le message, on ouvre l'écoute. Accueil IA du robot : le robot
+        // écoute de lui-même (AgentOS), le message audio sert seulement d'accroche.
+        val reception = ReceptionController.enabled && !RobotAgent.isRobotAi
+        if (!soundEnabled && !reception) return
         val now = SystemClock.elapsedRealtime()
         if (lastPlayedAt != 0L && now - lastPlayedAt < cooldownSeconds * 1_000L) return
-        val reception = ReceptionController.enabled
         if (reception && !ReceptionController.canEngage()) return
         if (!soundEnabled) {
             // Mode réception sans message audio : on écoute directement.

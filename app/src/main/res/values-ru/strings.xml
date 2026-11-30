@@ -391,4 +391,8 @@
     <string name="robot_go_moving">В пути…</string>
     <string name="robot_go_arrived">Робот прибыл.</string>
     <string name="robot_go_failed">Робот не смог переместиться: %1$s</string>
+    <string name="robot_settings_engine">Движок приёма</string>
+    <string name="robot_settings_engine_robot_ai">ИИ робота</string>
+    <string name="robot_settings_engine_livekit">LiveKit (OpenAI)</string>
+    <string name="robot_settings_engine_hint">ИИ робота: ответы из базы знаний портала OrionStar. LiveKit: наш собственный голосовой агент.</string>
 </resources>

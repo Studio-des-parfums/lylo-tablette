@@ -56,5 +56,7 @@ class LocalPrefs(context: Context) {
         const val KEY_GREETING_ENABLED = "robot_greeting_enabled"
         const val KEY_GREETING_COOLDOWN_S = "robot_greeting_cooldown_s"
         const val KEY_RECEPTION_ENABLED = "robot_reception_enabled"
+        /** Moteur de l'accueil vocal : "livekit" (OpenAI) ou "robot_ai" (IA intégrée AgentOS). */
+        const val KEY_RECEPTION_ENGINE = "robot_reception_engine"
     }
 }

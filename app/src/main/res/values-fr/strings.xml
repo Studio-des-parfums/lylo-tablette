@@ -391,4 +391,8 @@
     <string name="robot_go_moving">En route…</string>
     <string name="robot_go_arrived">Le robot est arrivé.</string>
     <string name="robot_go_failed">Le robot n\'a pas pu se déplacer : %1$s</string>
+    <string name="robot_settings_engine">Moteur de l\'accueil</string>
+    <string name="robot_settings_engine_robot_ai">IA du robot</string>
+    <string name="robot_settings_engine_livekit">LiveKit (OpenAI)</string>
+    <string name="robot_settings_engine_hint">IA du robot : réponses issues de la base de connaissances du portail OrionStar. LiveKit : notre propre agent vocal.</string>
 </resources>

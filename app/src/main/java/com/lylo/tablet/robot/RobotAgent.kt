@@ -1,0 +1,144 @@
+package com.lylo.tablet.robot
+
+import android.app.Application
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.ainirobot.agent.AgentCore
+import com.ainirobot.agent.AppAgent
+import com.ainirobot.agent.OnAgentStatusChangedListener
+import com.ainirobot.agent.action.Action
+import com.ainirobot.agent.action.ActionExecutor
+import com.ainirobot.agent.action.Actions
+import com.lylo.tablet.data.LocalPrefs
+
+private const val TAG = "RobotAgent"
+private const val ACTION_START = "com.lylo.tablet.START_PERFUME_CREATION"
+
+/**
+ * Accueil par l'IA intégrée du robot (SDK AgentOS), alternative à l'accueil LiveKit + OpenAI
+ * de [ReceptionController]. Le choix se fait dans Configuration du robot ([engine]).
+ *
+ * L'agent n'écoute et ne répond **que sur la page d'accueil** : partout ailleurs (quiz, session
+ * vocale LiveKit, configuration…) son micro est coupé et sa planification désactivée, pour
+ * laisser le micro à LiveKit. Les réponses viennent de la base « Knowledge Q&A » du portail
+ * OrionStar (entreprise Europbots) et de la persona définie ici.
+ *
+ * appId : app/src/main/assets/actionRegistry.json (app « Lylo » du portail, Agent App Development).
+ */
+object RobotAgent {
+    enum class Engine(val key: String) {
+        /** Accueil historique : écoute locale puis session LiveKit `mode=reception` (OpenAI). */
+        LIVEKIT("livekit"),
+        /** IA intégrée du robot (AgentOS) : persona + base de connaissances du portail. */
+        ROBOT_AI("robot_ai");
+
+        companion object {
+            fun from(key: String?) = entries.firstOrNull { it.key == key } ?: LIVEKIT
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var agent: AppAgent? = null
+    private var onHome = false
+
+    @Volatile var engine: Engine = Engine.LIVEKIT
+        private set
+
+    /** Action « Commencer » demandée à la voix (« oui, allons-y ») : navigation vers le parcours. */
+    var onStartRequested: (() -> Unit)? = null
+
+    val isRobotAi: Boolean get() = engine == Engine.ROBOT_AI
+
+    fun init(app: Application) {
+        engine = Engine.from(LocalPrefs(app).getString(LocalPrefs.KEY_RECEPTION_ENGINE))
+        // Sur une tablette classique, pas de service AgentOS : on ne crée rien.
+        if (!RobotMode.isOrionStarDevice) return
+        runCatching {
+            agent = object : AppAgent(app) {
+                override fun onCreate() {
+                    setPersona(
+                        "Tu es l'hôte d'accueil du Studio des Parfums, chaleureux, élégant et concis. " +
+                            "Tu accueilles les visiteurs devant le robot Lylo, le parfumeur personnel IA."
+                    )
+                    setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
+                    setObjective(
+                        "Répondre aux questions des visiteurs sur le Studio des Parfums et donner envie de " +
+                            "créer son parfum sur mesure. Quand la personne veut commencer, déclencher " +
+                            "l'action de démarrage de la création de parfum."
+                    )
+                    registerAction(Actions.SAY)
+                    registerAction(Actions.KNOWLEDGE_QA)
+                    registerAction(startAction())
+                    setOnAgentStatusChangedListener(object : OnAgentStatusChangedListener {
+                        override fun onStatusChanged(status: String, message: String?): Boolean {
+                            Log.d(TAG, "Agent status=$status message=$message")
+                            return false
+                        }
+                    })
+                }
+
+                override fun onExecuteAction(action: Action, params: Bundle?): Boolean = false
+            }
+            Log.d(TAG, "AppAgent créé (engine=$engine)")
+        }.onFailure { Log.w(TAG, "AgentOS indisponible, accueil IA robot désactivé", it) }
+        apply()
+    }
+
+    fun setEngine(context: Context, value: Engine) {
+        engine = value
+        LocalPrefs(context).putString(LocalPrefs.KEY_RECEPTION_ENGINE, value.key)
+        if (value == Engine.ROBOT_AI) ReceptionController.stop("engine_robot_ai")
+        apply()
+    }
+
+    /** Page d'accueil visible ou non (HomeScreen). */
+    fun setOnHome(visible: Boolean) {
+        onHome = visible
+        apply()
+    }
+
+    /** Avant d'ouvrir la session LiveKit du quiz : micro libéré quoi qu'il arrive. */
+    fun releaseForSession() {
+        onHome = false
+        apply()
+    }
+
+    /** À appeler quand l'interrupteur « Mode réception » change. */
+    fun refresh() = apply()
+
+    private fun apply() {
+        val a = agent ?: return
+        val active = onHome && engine == Engine.ROBOT_AI && ReceptionController.enabled && RobotMode.enabled.value
+        runCatching {
+            if (!active) {
+                AgentCore.stopTTS()
+                AgentCore.clearContext()
+            }
+            a.isMicrophoneMuted = !active
+            a.isDisablePlan = !active
+            a.isEnableVoiceBar = active
+            AgentCore.isMicrophoneMuted = !active
+            AgentCore.isDisablePlan = !active
+        }.onFailure { Log.w(TAG, "Bascule micro/IA impossible", it) }
+        Log.d(TAG, "Accueil IA robot actif=$active (home=$onHome engine=$engine)")
+    }
+
+    private fun startAction() = Action(
+        ACTION_START,
+        "Commencer",
+        "Lance la création de parfum personnalisé, quand le visiteur accepte ou demande à commencer " +
+            "(par exemple « oui », « allons-y », « je veux créer mon parfum »).",
+        emptyList(),
+        object : ActionExecutor {
+            override fun onExecute(action: Action, params: Bundle?): Boolean {
+                Log.d(TAG, "Action Commencer déclenchée à la voix")
+                main.post { onStartRequested?.invoke() }
+                action.notify()
+                return true
+            }
+        },
+    )
+}

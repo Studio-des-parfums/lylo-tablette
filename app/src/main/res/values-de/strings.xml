@@ -391,4 +391,8 @@
     <string name="robot_go_moving">Unterwegs…</string>
     <string name="robot_go_arrived">Der Roboter ist angekommen.</string>
     <string name="robot_go_failed">Der Roboter konnte sich nicht bewegen: %1$s</string>
+    <string name="robot_settings_engine">Empfangs-Engine</string>
+    <string name="robot_settings_engine_robot_ai">Roboter-KI</string>
+    <string name="robot_settings_engine_livekit">LiveKit (OpenAI)</string>
+    <string name="robot_settings_engine_hint">Roboter-KI: Antworten aus der Wissensdatenbank des OrionStar-Portals. LiveKit: unser eigener Sprachagent.</string>
 </resources>

@@ -171,6 +171,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             // Jamais deux agents en même temps : la conversation d'accueil est coupée d'abord.
             com.lylo.tablet.robot.ReceptionController.stopForQuiz()
+            com.lylo.tablet.robot.RobotAgent.releaseForSession()
             _sessionState.value = SessionState.CONNECTING
 
             val language = LanguageStore.resolveStoredLanguage(prefs)

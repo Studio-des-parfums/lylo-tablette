@@ -183,6 +183,37 @@ fun RobotSettingsScreen(
                 )
             }
 
+            // Moteur de l'accueil : IA intégrée du robot (AgentOS) ou LiveKit + OpenAI (historique).
+            if (receptionOn) {
+                var engine by remember { mutableStateOf(com.lylo.tablet.robot.RobotAgent.engine) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.robot_settings_engine), style = MaterialTheme.typography.bodyMedium, color = LyloPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            com.lylo.tablet.robot.RobotAgent.Engine.ROBOT_AI to R.string.robot_settings_engine_robot_ai,
+                            com.lylo.tablet.robot.RobotAgent.Engine.LIVEKIT to R.string.robot_settings_engine_livekit,
+                        ).forEach { (value, label) ->
+                            val selected = engine == value
+                            Text(
+                                strings.get(label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) Color.White else LyloPrimary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) LyloPrimary else Color.White)
+                                    .border(1.dp, LyloPrimary.copy(alpha = 0.3f), RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        engine = value
+                                        com.lylo.tablet.robot.RobotAgent.setEngine(context, value)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                    Text(strings.get(R.string.robot_settings_engine_hint), style = MaterialTheme.typography.bodySmall, color = Color(0xFF9CA3AF))
+                }
+            }
+
             // Message vocal d'accueil (détection d'une personne sur la page d'accueil)
             var greetingOn by remember { mutableStateOf(GreetingPlayer.soundEnabled) }
             Row(

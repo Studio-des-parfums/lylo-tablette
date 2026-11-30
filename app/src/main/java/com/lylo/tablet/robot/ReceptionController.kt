@@ -94,10 +94,11 @@ object ReceptionController {
             stop("disabled")
             _state.value = State.OFF
         }
+        RobotAgent.refresh()
     }
 
     /** Prêt à accueillir quelqu'un (pas déjà en écoute / en conversation). */
-    fun canEngage(): Boolean = enabled && _state.value == State.IDLE
+    fun canEngage(): Boolean = enabled && !RobotAgent.isRobotAi && _state.value == State.IDLE
 
     /** Message d'accueil terminé : on écoute si la personne répond. */
     fun onPersonEngaged(language: String) = scope.launch {
