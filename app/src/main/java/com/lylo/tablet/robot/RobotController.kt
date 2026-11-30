@@ -214,7 +214,10 @@ object RobotController {
                     override fun onStatusUpdate(status: Int, data: String?) {
                         Log.d(TAG, "Focus follow status=$status data=$data")
                         // Une personne entre dans le champ : message d'accueil (si page d'accueil).
-                        if (status == STATUS_TRACK_TARGET_SUCCEED) GreetingPlayer.onPersonDetected()
+                        if (status == STATUS_TRACK_TARGET_SUCCEED) {
+                            personTracked = true
+                            GreetingPlayer.onPersonDetected()
+                        }
                     }
                 },
             )
@@ -227,8 +230,13 @@ object RobotController {
     }
 
     /** Personne perdue (ou refus) : on attend un peu puis on cherche la suivante. */
+    /** Une personne était suivie pendant le dernier suivi du regard (vs. fin sans personne). */
+    @Volatile private var personTracked = false
+
     private fun onFocusEnded() {
         focusRunning = false
+        if (personTracked) GreetingPlayer.onPersonLost()
+        personTracked = false
         ReceptionController.onPersonLost()
         focusHandler?.postDelayed({ tryStartFocus() }, FOCUS_RESTART_DELAY_MS)
     }

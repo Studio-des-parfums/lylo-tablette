@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.SystemClock
 import com.lylo.tablet.data.LocalPrefs
 
+/**
+ * Personne perdue puis retrouvée en moins de ce délai : c'est la même personne (le suivi du
+ * regard décroche facilement), on ne relance pas l'accroche.
+ */
+private const val SAME_PERSON_GRACE_MS = 20_000L
+
 /** Délai par défaut entre deux messages (évite la boucle quand il y a du monde). */
 private const val DEFAULT_COOLDOWN_S = 60
 
@@ -31,6 +37,12 @@ object GreetingPlayer {
     val COOLDOWN_CHOICES = listOf(0, 30, 60, 120, 300)
 
     private var lastPlayedAt = 0L
+    @Volatile private var lastLostAt = 0L
+
+    /** Appelé quand le suivi du regard perd la personne qu'il suivait. */
+    fun onPersonLost() {
+        lastLostAt = SystemClock.elapsedRealtime()
+    }
 
     fun init(context: Context) {
         VoicePlayer.init(context)
@@ -60,6 +72,9 @@ object GreetingPlayer {
             // Accueil IA du robot : c'est l'IA elle-même qui parle (même voix), plus d'audio enregistré.
             if (!soundEnabled || !RobotAgent.isActive) return
             val now = SystemClock.elapsedRealtime()
+            // Même personne retrouvée après une perte de suivi, ou conversation en cours : pas d'accroche.
+            if (lastLostAt != 0L && now - lastLostAt < SAME_PERSON_GRACE_MS) return
+            if (RobotAgent.isInConversation()) return
             if (lastPlayedAt != 0L && now - lastPlayedAt < cooldownSeconds * 1_000L) return
             lastPlayedAt = now
             RobotAgent.greet()

@@ -211,8 +211,19 @@ object RobotAgent {
 
     private fun cancelSilenceTimer() = main.removeCallbacks(backToPlaceRunnable)
 
+    /** Dernière activité de conversation (le visiteur parle / l'IA répond). */
+    @Volatile private var lastConversationAt = 0L
+
+    /** Conversation en cours ou récente (< 30 s) : l'accroche ne doit pas la couper. */
+    fun isInConversation(): Boolean =
+        awaitingAfterArrival ||
+            android.os.SystemClock.elapsedRealtime() - lastConversationAt < 30_000L
+
     /** Statuts de l'agent pendant l'attente : le visiteur parle → on attend ; réponse finie → 5 s. */
     private fun onAgentStatus(status: String) {
+        if (status == "listening" || status == "processing" || status == "thinking" || status == "reset_status") {
+            lastConversationAt = android.os.SystemClock.elapsedRealtime()
+        }
         if (!awaitingAfterArrival) return
         when (status) {
             "listening", "processing", "thinking" -> main.post { cancelSilenceTimer() }
