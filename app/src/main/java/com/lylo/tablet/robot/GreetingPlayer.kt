@@ -8,7 +8,7 @@ import com.lylo.tablet.data.LocalPrefs
  * Personne perdue puis retrouvée en moins de ce délai : c'est la même personne (le suivi du
  * regard décroche facilement), on ne relance pas l'accroche.
  */
-private const val SAME_PERSON_GRACE_MS = 5_000L
+private const val SAME_PERSON_GRACE_MS = 10_000L
 
 /** Délai par défaut entre deux messages (évite la boucle quand il y a du monde). */
 private const val DEFAULT_COOLDOWN_S = 60
