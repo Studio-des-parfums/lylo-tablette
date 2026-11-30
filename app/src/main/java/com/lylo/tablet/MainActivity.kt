@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.lylo.tablet.robot.RobotMode.init(this)
         com.lylo.tablet.robot.GreetingPlayer.init(this)
         setContent {
             WithMinSmallestWidth {
@@ -120,7 +121,7 @@ private fun LyloApp() {
             // passe sous la barre d'état et la TechBar sous la barre de navigation.
             // Robot OrionStar : la ROM dessine sous la barre d'état un second bandeau (micro, réseau,
             // batterie) par-dessus l'app ; on décale le contenu pour qu'il ne masque pas la navbar.
-            Box(modifier = Modifier.fillMaxSize().background(LyloBackgroundLight).systemBarsPadding().padding(top = ROBOT_OVERLAY_TOP_DP.dp)) {
+            Box(modifier = Modifier.fillMaxSize().background(LyloBackgroundLight).systemBarsPadding().padding(top = if (com.lylo.tablet.robot.RobotMode.isOrionStarDevice) ROBOT_OVERLAY_TOP_DP.dp else 0.dp)) {
             if (!micGranted && !permissionRequested) {
                 PermissionGateScreen(
                     onRequest = {
@@ -133,6 +134,7 @@ private fun LyloApp() {
                     authViewModel = authViewModel,
                     liveKitManager = liveKitManager,
                 )
+                com.lylo.tablet.ui.components.ReceptionOverlay()
             }
             }
         }
@@ -188,6 +190,11 @@ private const val MIN_SMALLEST_WIDTH_DP = 720f
  */
 @Composable
 private fun WithMinSmallestWidth(content: @Composable () -> Unit) {
+    // Écran du robot uniquement : une tablette 7–8" (~600 dp) serait sinon rétrécie.
+    if (!com.lylo.tablet.robot.RobotMode.isOrionStarDevice) {
+        content()
+        return
+    }
     val metrics = LocalContext.current.resources.displayMetrics
     val current = LocalDensity.current
     val shortSidePx = minOf(metrics.widthPixels, metrics.heightPixels)

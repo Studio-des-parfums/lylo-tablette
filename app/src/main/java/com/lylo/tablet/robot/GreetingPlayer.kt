@@ -34,6 +34,7 @@ object GreetingPlayer {
 
     fun init(context: Context) {
         VoicePlayer.init(context)
+        ReceptionController.init(context)
         val prefs = LocalPrefs(context)
         soundEnabled = prefs.getString(LocalPrefs.KEY_GREETING_ENABLED) != "false"
         cooldownSeconds = prefs.getString(LocalPrefs.KEY_GREETING_COOLDOWN_S)?.toIntOrNull() ?: DEFAULT_COOLDOWN_S
@@ -52,10 +53,21 @@ object GreetingPlayer {
 
     @Synchronized
     fun onPersonDetected() {
-        if (!enabled || !soundEnabled || VoicePlayer.isPlaying) return
+        if (!enabled || VoicePlayer.isPlaying) return
+        if (!soundEnabled && !ReceptionController.enabled) return
         val now = SystemClock.elapsedRealtime()
         if (lastPlayedAt != 0L && now - lastPlayedAt < cooldownSeconds * 1_000L) return
-        if (VoicePlayer.play(VoicePlayer.Cue.GREETING, language)) lastPlayedAt = now
+        val reception = ReceptionController.enabled
+        if (reception && !ReceptionController.canEngage()) return
+        if (!soundEnabled) {
+            // Mode réception sans message audio : on écoute directement.
+            if (reception) { lastPlayedAt = now; ReceptionController.onPersonEngaged(language) }
+            return
+        }
+        val onDone: (() -> Unit)? = if (reception) {
+            { ReceptionController.onPersonEngaged(language) }
+        } else null
+        if (VoicePlayer.play(VoicePlayer.Cue.GREETING, language, onDone)) lastPlayedAt = now
     }
 
     fun stop() = VoicePlayer.stop()

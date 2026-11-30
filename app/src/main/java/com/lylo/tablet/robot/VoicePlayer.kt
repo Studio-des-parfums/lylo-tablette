@@ -33,10 +33,14 @@ object VoicePlayer {
 
     val isPlaying: Boolean @Synchronized get() = player != null
 
-    /** Joue un audio de [category] dans [language] ; renvoie false si aucun fichier. */
+    /**
+     * Joue un audio de [category] dans [language] ; renvoie false si aucun fichier.
+     * [onDone] est appelé à la fin normale de la lecture (pas si l'audio est coupé).
+     */
     @Synchronized
-    fun play(category: String, language: String): Boolean {
+    fun play(category: String, language: String, onDone: (() -> Unit)? = null): Boolean {
         val context = appContext ?: return false
+        if (!RobotMode.enabled.value) return false
         val path = pickFile(context, category, language)
             ?: pickFile(context, category, FALLBACK_LANGUAGE)
             ?: run {
@@ -57,7 +61,10 @@ object VoicePlayer {
                     // this@VoicePlayer : dans ce bloc `apply`, un simple release() visait
                     // MediaPlayer.release() — le lecteur restait marqué « en cours » et bloquait
                     // tous les messages d'accueil suivants.
-                    setOnCompletionListener { this@VoicePlayer.release() }
+                    setOnCompletionListener {
+                        this@VoicePlayer.release()
+                        onDone?.invoke()
+                    }
                     setOnErrorListener { _, _, _ -> this@VoicePlayer.release(); true }
                     prepare()
                     start()

@@ -4,7 +4,9 @@ import android.widget.Toast
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.lylo.tablet.robot.GreetingPlayer
+import com.lylo.tablet.robot.ReceptionController
 import com.lylo.tablet.robot.RobotDestination
+import com.lylo.tablet.robot.RobotMode
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import com.lylo.tablet.ui.components.PrimaryPillButton
 
@@ -132,7 +134,54 @@ fun RobotSettingsScreen(
                 }
             }
 
-            Text(strings.get(R.string.robot_settings_subtitle), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B7280))
+            // ── Mode robot : sans lui, aucune option robot (tablette classique) ──
+            val robotModeOn by RobotMode.enabled.collectAsState()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .border(1.dp, LyloPrimary.copy(alpha = if (robotModeOn) 0.5f else 0.15f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.get(R.string.robot_settings_mode), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = LyloPrimary)
+                    Text(strings.get(R.string.robot_settings_mode_hint), style = MaterialTheme.typography.bodySmall, color = Color(0xFF9CA3AF))
+                }
+                Switch(
+                    checked = robotModeOn,
+                    onCheckedChange = { RobotMode.set(context, it) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = LyloPrimary),
+                )
+            }
+
+            if (robotModeOn) {
+
+            // Mode réception : conversation vocale d'accueil (micro coupé tant que personne n'approche).
+            var receptionOn by remember { mutableStateOf(ReceptionController.enabled) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .border(1.dp, LyloPrimary.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.get(R.string.robot_settings_reception), style = MaterialTheme.typography.bodyLarge, color = LyloPrimary)
+                    Text(strings.get(R.string.robot_settings_reception_hint), style = MaterialTheme.typography.bodySmall, color = Color(0xFF9CA3AF))
+                }
+                Switch(
+                    checked = receptionOn,
+                    onCheckedChange = {
+                        receptionOn = it
+                        ReceptionController.setEnabled(context, it)
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = LyloPrimary),
+                )
+            }
 
             // Message vocal d'accueil (détection d'une personne sur la page d'accueil)
             var greetingOn by remember { mutableStateOf(GreetingPlayer.soundEnabled) }
@@ -217,6 +266,7 @@ fun RobotSettingsScreen(
                 color = LyloPrimary,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            Text(strings.get(R.string.robot_settings_subtitle), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B7280))
             if (RobotDestination.entries.size > 1) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RobotDestination.entries.forEach { d ->
@@ -268,6 +318,7 @@ fun RobotSettingsScreen(
                     modifier = Modifier.clickable { select(null) }.padding(4.dp),
                 )
             }
+            } // if (robotModeOn)
         }
     }
 }

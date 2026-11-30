@@ -365,6 +365,8 @@
 
     <!-- Robot -->
     <string name="robot_settings_title">Настройки робота</string>
+    <string name="robot_settings_mode">Режим робота</string>
+    <string name="robot_settings_mode_hint">Включите на роботе OrionStar: перемещения, слежение взглядом, голосовые сообщения, сопровождение.</string>
     <string name="robot_settings_subtitle">Выберите для каждого места точку на карте, куда поедет робот.</string>
     <string name="robot_settings_current">%1$s → точка на карте: %2$s</string>
     <string name="robot_settings_destinations">Места</string>
@@ -374,6 +376,8 @@
     <string name="robot_settings_empty">На активной карте робота нет сохранённых точек.</string>
     <string name="robot_settings_clear">Убрать выбранную точку</string>
     <string name="robot_settings_greeting">Голосовое приветствие</string>
+    <string name="robot_settings_reception">Режим приёма</string>
+    <string name="robot_settings_reception_hint">Голосовой разговор, когда кто-то подходит и говорит с роботом.</string>
     <string name="robot_settings_greeting_hint">Воспроизводит сообщение, когда кто-то подходит, на главной странице.</string>
     <string name="robot_settings_greeting_frequency">Частота</string>
     <string name="robot_settings_greeting_always">Каждый раз</string>

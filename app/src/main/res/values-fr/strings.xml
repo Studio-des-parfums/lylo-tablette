@@ -365,6 +365,8 @@
 
     <!-- Robot -->
     <string name="robot_settings_title">Configuration du robot</string>
+    <string name="robot_settings_mode">Mode robot</string>
+    <string name="robot_settings_mode_hint">À activer sur un robot OrionStar : déplacements, suivi du regard, messages vocaux, accompagnement.</string>
     <string name="robot_settings_subtitle">Choisissez, pour chaque lieu, le point de la carte vers lequel le robot se rend.</string>
     <string name="robot_settings_current">%1$s → point de la carte : %2$s</string>
     <string name="robot_settings_destinations">Lieux</string>
@@ -374,6 +376,8 @@
     <string name="robot_settings_empty">Aucun point enregistré sur la carte active du robot.</string>
     <string name="robot_settings_clear">Retirer le point sélectionné</string>
     <string name="robot_settings_greeting">Message vocal d\'accueil</string>
+    <string name="robot_settings_reception">Mode réception</string>
+    <string name="robot_settings_reception_hint">Conversation vocale quand quelqu\'un s\'approche et parle au robot.</string>
     <string name="robot_settings_greeting_hint">Joue un message quand quelqu\'un s\'approche, sur la page d\'accueil.</string>
     <string name="robot_settings_greeting_frequency">Fréquence</string>
     <string name="robot_settings_greeting_always">À chaque passage</string>

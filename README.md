@@ -1,339 +1,297 @@
-# Lylo Tablet (Android / Kotlin / Jetpack Compose)
+# Lylo Tablette (Android · Kotlin · Jetpack Compose)
 
-Portage natif Android du front web Lylo (`lylo-front`, Next.js/React/Tailwind) pour une
-utilisation en borne/tablette. Même design system, mêmes 7 écrans, même logique métier
-(session IA vocale via LiveKit, quiz visuel, recommandations de formules, partage QR code),
-reconstruite avec Kotlin + Jetpack Compose.
+Application Android de Lylo, le parfumeur personnel IA. Elle reprend le parcours du site web
+(`lylo-front`). **Un seul code, un seul APK** (branche `master`) pour deux types d'appareils :
 
-Ce document est honnête sur ce qui est fonctionnel dès l'ouverture du projet et sur ce qui
-nécessite une configuration/vérification supplémentaire avant un run réel sur tablette —
-voir la section **État d'avancement & limitations connues** à la fin.
+| Appareil | Ce qui change |
+|---|---|
+| **Tablette Android classique** | Parcours Lylo seul (quiz visuel, session vocale avec l'IA) |
+| **Robot OrionStar** (modèle OS-R-SG04) | + déplacements, suivi du regard, messages vocaux, accompagnement du visiteur |
 
----
+Le mode robot se règle avec l'interrupteur **Mode robot** (voir §5).
 
-## 1. Ouvrir le projet dans Android Studio
-
-**Prérequis** : Android Studio Ladybug (2024.2) ou plus récent, JDK 17 (fourni par Android
-Studio), Android SDK 35 (installé automatiquement au premier sync si absent).
-
-1. `File → Open…` puis sélectionner le dossier `lylo-tablet/` (ce dossier, frère de
-   `lylo-front/`).
-2. Copier `local.properties.example` vers `local.properties` à la racine du projet et
-   compléter les valeurs (voir section 2 ci-dessous). Android Studio y ajoutera aussi
-   automatiquement la ligne `sdk.dir=...` au premier sync — ne la supprimez pas.
-3. **Gradle Wrapper** : le fichier binaire `gradle/wrapper/gradle-wrapper.jar` n'est **pas**
-   inclus (ce portage a été généré sans accès à un environnement Gradle/Android SDK pour le
-   compiler ou le tester). `gradle-wrapper.properties` est présent et pointe vers Gradle
-   8.10.2. Deux options :
-   - Ouvrir simplement le projet dans Android Studio : il proposera de régénérer le wrapper
-     automatiquement, ou
-   - Lancer `gradle wrapper --gradle-version 8.10.2` depuis un Gradle installé localement à
-     la racine du projet.
-4. Laisser Android Studio synchroniser Gradle (télécharge les dépendances : Compose BOM,
-   Navigation Compose, LiveKit Android SDK, Credential Manager, Coil, Retrofit, ZXing…).
-5. Lancer sur un émulateur tablette (API 26+, paysage) ou une tablette physique via
-   `Run ▶`.
-
-**Aucune compilation réelle n'a pu être vérifiée dans cet environnement** (pas d'Android
-SDK/Gradle disponible ici) — voir section 5 pour le détail de la méthode de relecture
-utilisée à la place, et section « Limitations connues » pour les points les plus susceptibles
-de nécessiter un ajustement mineur à la première compilation réelle.
+> Architecture détaillée, écrans, intégrations LiveKit / Google : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
-## 2. Configuration (équivalent des variables d'environnement Next.js)
+## 1. Prérequis
 
-Le front web utilise des variables `NEXT_PUBLIC_*` dans `.env`. Côté Android, l'équivalent est
-`local.properties` (non versionné) → injecté dans `BuildConfig` par `app/build.gradle.kts`.
+- **JDK 17** et le **SDK Android** (installé avec Android Studio, ou en ligne de commande).
+  Le chemin du SDK est lu dans `local.properties` (`sdk.dir=…`).
+- **adb** : livré avec le SDK (`~/Library/Android/sdk/platform-tools/adb`). Les scripts le
+  trouvent tout seuls ; pour l'utiliser à la main, ajoute-le au `PATH` ou
+  `brew install android-platform-tools`.
+- Android Studio n'est **pas** nécessaire : tout se fait en ligne de commande (`make`).
 
-| Variable web (`NEXT_PUBLIC_*`)     | Équivalent Android (`local.properties`) | Accès dans le code            | Valeur actuelle (reprise du `.env` de production lue dans `lylo-front/.env`) |
-|-------------------------------------|------------------------------------------|--------------------------------|-------------------------------------------------------------------------------|
-| `NEXT_PUBLIC_API_URL`                | `LYLO_API_BASE_URL`                       | `BuildConfig.API_BASE_URL`     | `https://lylo-back-production.up.railway.app` |
-| `NEXT_PUBLIC_DEV_MODE`               | `LYLO_DEV_MODE`                           | `BuildConfig.DEV_MODE`         | `false` |
-| `NEXT_PUBLIC_GOOGLE_CLIENT_ID`       | `LYLO_GOOGLE_WEB_CLIENT_ID`               | `BuildConfig.GOOGLE_WEB_CLIENT_ID` | `51707488835-jh0q9u70r28f2qu9ab5ee8k6abttp9d0.apps.googleusercontent.com` |
+## 2. Configuration — `local.properties`
 
-Ces valeurs par défaut sont **déjà câblées** dans `app/build.gradle.kts` (repli si
-`local.properties` est absent), donc le projet compile "out of the box" avec la config de
-production actuelle du backend Lylo — mais vous devriez les dupliquer dans votre propre
-`local.properties` pour pouvoir les faire varier sans modifier le Gradle du projet (dev/staging).
+Fichier **non versionné** à la racine (copie de `local.properties.example`) :
 
-### Important — Google OAuth Client ID
-
-Le Client ID ci-dessus est un **Web Client ID** (type "Web application" dans Google Cloud
-Console), pas un Client ID Android. C'est voulu : `androidx.credentials` +
-`googleid.GetGoogleIdOption` exigent un `serverClientId` de type Web pour émettre un ID token
-que le **même backend** (qui valide aujourd'hui les tokens du front React) puisse vérifier
-sans modification côté serveur. Si votre projet Google Cloud a des restrictions
-d'origine/package strictes, vous devrez peut-être y déclarer l'empreinte SHA-1 de signature de
-l'app Android tablette dans un Client ID Android complémentaire (non requis avec
-`GetGoogleIdOption` seul dans la plupart des configurations, mais à vérifier selon les
-restrictions déjà en place sur ce projet Google Cloud).
-
-### Google Fonts Provider (police EB Garamond)
-
-`ui/theme/Type.kt` charge "EB Garamond" via le Google Fonts Provider
-(`androidx.compose.ui.text.googlefonts`), qui nécessite Google Play Services sur l'appareil.
-Le fichier `res/values/font_certs.xml` contient le tableau de certificats
-`com_google_android_gms_fonts_certs` requis par ce provider — **ces empreintes ont été
-reconstruites de mémoire dans cet environnement sans accès à un outil de génération officiel
-(Android Studio "Downloadable Fonts" wizard) et devraient être régénérées/vérifiées** avant un
-build de production, en suivant :
-https://developer.android.com/develop/ui/views/text-and-emoji/downloadable-fonts
-Si le provider échoue à résoudre la police (pas de Play Services, certificats invalides,
-pas de réseau au premier lancement), Compose retombe silencieusement sur le typeface système
-par défaut — pas de crash, mais un rendu non-serif tant que ce n'est pas corrigé.
-
----
-
-## 3. Architecture du projet
-
-```
-app/src/main/java/com/lylo/tablet/
-├── MainActivity.kt              // Point d'entrée, thème, permissions runtime, LyloApp()
-├── LyloApplication.kt
-├── auth/
-│   └── GoogleSignInHelper.kt    // Credential Manager + Google Identity Services (remplace @react-oauth/google)
-├── data/
-│   ├── LocalPrefs.kt            // SharedPreferences = équivalent localStorage
-│   ├── MockData.kt              // Formules/questions statiques (DEV_MODE)
-│   ├── ShareableFormula.kt      // Encodage base64url pour le partage QR (lib/shareableFormula.ts)
-│   ├── model/                   // SessionModels / AuthModels / QuizModels — miroir des types TS
-│   └── remote/                  // Retrofit : ApiClient, LyloApiService, ApiModels (requêtes/réponses)
-├── i18n/
-│   ├── Language.kt              // AppLanguage (fr/en) + persistance (lib/language.ts)
-│   └── LanguageViewModel.kt     // Switch dynamique de langue in-app (LanguageContext.tsx)
-├── livekit/
-│   ├── LiveKitSessionManager.kt // Connexion Room, data/control channels, transcriptions (LiveKitSession.tsx)
-│   └── AvatarVideoTrack.kt      // Rendu de la piste vidéo de l'agent avatar (AvatarVideo.tsx)
-├── navigation/
-│   ├── LyloDestinations.kt      // Routes (miroir de src/app/*/page.tsx)
-│   └── LyloNavGraph.kt          // NavHost Compose Navigation, câblage des 7 écrans + /formula
-├── ui/
-│   ├── components/              // Composants partagés (ChoiceCard, FormulaCard, BottomBar, TranscriptPanel...)
-│   ├── screens/                 // Un package par écran : home, configure, quiz, preparation, interaction, recommendations, formula
-│   └── theme/                   // Color.kt, Type.kt, Shape.kt, Effects.kt (glassPanel/cardShadow/aiGlow/micPulse), Theme.kt
-└── viewmodel/
-    ├── SessionViewModel.kt      // Portage complet de SessionContext.tsx (le plus gros/critique)
-    ├── AuthViewModel.kt         // Portage de AuthContext.tsx
-    ├── ConfigViewModel.kt       // État local de ConfigPanel.tsx
-    ├── QuizViewModel.kt         // Machine à états complète du quiz (592 lignes source)
-    ├── QuizResultsViewModel.kt  // Solo + multi results (599 lignes source)
-    ├── ConnectionTestViewModel.kt
-    └── MicCalibratorViewModel.kt
+```properties
+sdk.dir=/Users/<toi>/Library/Android/sdk
+LYLO_API_BASE_URL=https://lylo-back-production-78a9.up.railway.app   # backend visé
+LYLO_DEV_MODE=false                                                   # true = données mockées
+LYLO_GOOGLE_WEB_CLIENT_ID=…                                           # client OAuth « Web »
+LYLO_BRAND=lylo                                                       # lylo | help
 ```
 
-Les **contexts React** ont été portés en **ViewModels + StateFlow** (pas de
-CompositionLocal pour l'état métier) — c'est l'équivalent idiomatique Android/Compose d'un
-contexte global partagé, avec cycle de vie géré par le framework et pas de boilerplate de
-"Provider" à empiler. `SessionViewModel` et `AuthViewModel` sont instanciés une seule fois
-dans `MainActivity.LyloApp()` et transmis en paramètre à `LyloNavGraph`, exactement comme
-`SessionProvider`/`AuthProvider` enveloppaient toute l'arborescence côté web.
+Ces valeurs sont injectées dans `BuildConfig` au build : **après une modification, il faut
+rebuilder l'APK.**
 
-`LanguageContext.tsx` (chaînes JSON dynamiques) est porté en **ressources Android standard**
-(`res/values/strings.xml` = anglais, `res/values-fr/strings.xml` = français) + un
-`LanguageViewModel` qui recrée un `Context` localisé à la volée pour permettre le switch
-dynamique in-app (sélecteur FR/EN de la Navbar, LanguagePicker de `/configure`) sans redémarrer
-l'app — combinant fidélité aux conventions Android et parité fonctionnelle avec le web.
+## 3. Builder et installer
 
----
+```bash
+make apk                              # build → APK daté dans dist/
+make install ROBOT_IP=192.168.0.56    # build + installation sur l'appareil (Wi-Fi)
+make connect ROBOT_IP=192.168.0.56    # teste seulement la connexion (ping + adb)
+```
 
-## 4. Les 7 écrans (+ sous-routes)
+- `make apk` affiche le backend ciblé et la branche, puis dépose
+  `dist/lylo-tablet-<branche>-<date>.apk`.
+- APK **debug** (signé avec la clé de debug) : installable directement. Le build `release`
+  n'a pas de signature configurée.
+- Le script est `scripts/build-apk.sh` (le `Makefile` ne fait que l'appeler).
 
-| Route web              | Écran Compose                                  | État |
-|-------------------------|-------------------------------------------------|------|
-| `/`                     | `ui/screens/home/HomeScreen.kt`                  | Porté intégralement (Navbar, Hero, TechBar, lecture audio d'intro non portée — voir limitations) |
-| `/configure`             | `ui/screens/configure/ConfigureScreen.kt` + `SelectorComponents.kt`, `LanguagePicker.kt`, `PrinterModal.kt` | Porté intégralement (mode voix/hybride/visuel, persona, profondeur, mode IA, avatar toggle, email récap, test connexion, imprimante, multi-participants avec couleurs) |
-| `/quiz`                  | `ui/screens/quiz/QuizScreen.kt`                  | Porté intégralement (592 lignes source) — profil solo/multi étape par étape, questionnaire top2/bottom2/confirm, bascule multi-participants |
-| `/quiz/results`          | `ui/screens/quiz/QuizResultsScreen.kt`           | Porté intégralement (599 lignes source) — solo + multi, sélection, sauvegarde, impression, QR code |
-| `/recommendations`       | `ui/screens/recommendations/RecommendationsScreen.kt` | Porté intégralement (vue 1 formule / vue 2 formules, impression, QR code, BottomBar) |
-| `/formula`               | `ui/screens/formula/FormulaScreen.kt`            | Porté intégralement — deep link `lylo://formula?data=...&lang=...` déclaré dans le Manifest |
-| `/preparation`           | `ui/screens/preparation/PreparationScreen.kt`    | Porté intégralement (démarrage de session, avatar, conseils, connexion) |
-| `/interaction`           | `ui/screens/interaction/InteractionScreen.kt`    | Porté intégralement (avatar + question + ChoiceGrid/AnswerConfirmation/IntensitySelector + BottomBar) |
+## 4. Se connecter au robot (ou à une tablette) en Wi-Fi
 
-Composants transverses portés : `ChoiceCard`, `ChoiceGrid`, `AvatarSection` (+ piste vidéo
-LiveKit), `StepProgress`, `AnswerConfirmation`, `IntensitySelector`, `SpeakingIndicator`,
-`FormulaCard`, `SizeToggle`, `FormulaQrCode` (génération QR **locale** via ZXing plutôt que
-l'API externe `api.qrserver.com` utilisée côté web — fonctionne hors-ligne), `BottomBar`,
-`TranscriptPanel`, `GeneratingLoader`, `ConnectionTest`, `MicCalibrator`, `Navbar`,
-`LoginModal`.
+Le Mac et l'appareil doivent être sur le **même réseau Wi-Fi**.
 
-**Non portés délibérément** (outils de debug web, hors périmètre de l'app tablette) :
-`components/dev/DevNavigator.tsx` et `components/dev/DebugAudioOverlay.tsx` — panneaux de
-navigation rapide entre écrans et d'inspection audio réservés au développement web, sans
-équivalent utile sur un kiosque tablette en production.
+1. **Trouver l'IP** sur l'appareil : *Paramètres → Wi-Fi → réseau connecté → Adresse IP*.
+2. **Se connecter** :
+   ```bash
+   make connect ROBOT_IP=192.168.0.56
+   # équivalent manuel :
+   ping 192.168.0.56
+   adb connect 192.168.0.56:5555
+   adb devices          # doit afficher « device »
+   ```
+3. **Première fois** : `adb devices` affiche `unauthorized` → une fenêtre « Autoriser le
+   débogage USB ? » apparaît sur l'appareil : cocher **Toujours autoriser** puis **Autoriser**.
+4. Si `adb connect` échoue (`failed to connect`) : le débogage Wi-Fi n'est pas actif ; brancher
+   une fois en USB puis `adb tcpip 5555`.
 
----
+Commandes utiles :
 
-## 5. Intégrations critiques
+```bash
+adb -s 192.168.0.56:5555 exec-out screencap -p > ecran.png          # capture d'écran
+adb -s 192.168.0.56:5555 logcat | grep -E "RobotController|VoicePlayer|okhttp"   # logs de l'app
+adb -s 192.168.0.56:5555 shell am force-stop com.lylo.tablet        # arrêter l'app
+adb -s 192.168.0.56:5555 shell monkey -p com.lylo.tablet -c android.intent.category.LAUNCHER 1   # lancer l'app
+```
 
-### LiveKit (`livekit/LiveKitSessionManager.kt`)
-
-Utilise le SDK officiel **`io.livekit:livekit-android:2.13.0`**. Porte la logique de
-`LiveKitSession.tsx` : connexion à la Room (`serverUrl`/`token` reçus de
-`POST /api/session/start`), publication du micro local, écoute du data channel `"state"`
-(relayée vers `SessionViewModel.handleDataMessage`, qui reproduit fidèlement le switch sur
-tous les types d'événements : `profile_update`, `state_change`, `answer_saved`,
-`formulas_generated`, `agent_state`, `waiting_for_top_2`/`bottom_2`,
-`step_awaiting_confirmation`, `avatar_disabled`, etc.), envoi sur le control channel
-`"control"` (réponses en mode clic, `interrupt`/`resume`/`resume_listen`), écoute des
-transcriptions (`RoomEvent.TranscriptionReceived`), et un watchdog de timeout de connexion
-(10s) avec retry unique, identique à la logique `handleConnectionTimeout()` du web.
-
-**Honnêteté sur cette intégration** : le code utilise les parties bien documentées et
-stables de l'API publique du SDK LiveKit Android (`LiveKit.create`, `Room.connect`,
-`room.events` en tant que `Flow<RoomEvent>`, `localParticipant.setMicrophoneEnabled`,
-`localParticipant.publishData`, `getTrackPublication(Track.Source.CAMERA)`). Cet
-environnement de travail n'avait pas d'accès à un Gradle/Android SDK pour compiler
-réellement le module et vérifier ces signatures contre la version exacte 2.13.0 — il est
-possible qu'un détail de signature (nom de paramètre, type exact de retour) doive être
-ajusté de quelques lignes à la première compilation réelle dans Android Studio. La structure
-et la couverture fonctionnelle (tous les types d'events, tous les canaux, le retry) sont
-en revanche complètes et fidèles à la version web — ce n'est pas un stub.
-
-Non porté à l'identique : `BluetoothOutputEnforcer` (logique très spécifique au comportement
-Chrome/WebRTC pour forcer la sortie audio sur un casque Bluetooth via `setSinkId`) n'a pas
-d'équivalent direct dans le SDK LiveKit Android — sur Android, le routage audio Bluetooth/SCO
-est généralement mieux géré nativement par le framework audio du système
-(`AudioManager`/`AudioDeviceInfo`) qu'en WebView. Si des soucis de sortie audio Bluetooth sont
-constatés en usage réel, il faudra ajouter une gestion explicite via `AudioManager` côté
-Android (non implémentée ici, car sans accès à du matériel Bluetooth réel pour valider un tel
-correctif il aurait été malhonnête de le simuler).
-
-### Google OAuth (`auth/GoogleSignInHelper.kt`)
-
-Remplace `@react-oauth/google` par **Credential Manager API** (`androidx.credentials`) +
-**Google Identity Services / One Tap** (`com.google.android.libraries.identity.googleid`),
-la voie officiellement recommandée par Google pour Android depuis la dépréciation de
-Google Sign-In classique. `LoginModal.kt` déclenche `GoogleSignInHelper.signIn(context)`
-au clic, récupère l'ID token, en extrait l'email (via `GoogleIdTokenCredential.id`, secouru
-par un décodage JWT manuel équivalent à `decodeJwt()` côté web), puis appelle
-`AuthViewModel.login(email)` qui interroge `GET /lookup?email=...` — flux identique au web.
-
-### Permissions runtime
-
-`AndroidManifest.xml` déclare `RECORD_AUDIO`, `CAMERA`, `MODIFY_AUDIO_SETTINGS`,
-`BLUETOOTH_CONNECT`, `INTERNET`, etc. `MainActivity.kt` affiche un écran de demande de
-permission (`PermissionGateScreen`) avant de monter le NavGraph si le micro n'est pas encore
-accordé — équivalent du prompt navigateur déclenché implicitement par `getUserMedia()` côté
-web, mais explicite et anticipé côté natif pour éviter un flash d'UI cassée en pleine session
-vocale. `MicCalibrator` et `preparation` gèrent aussi leur propre demande de permission au cas
-où l'utilisateur l'aurait refusée au lancement puis reviendrait dessus.
+> L'IP du robot peut changer (redémarrage, autre réseau) : vérifier dans les paramètres Wi-Fi.
 
 ---
 
-## 6. Méthode de relecture (pas de compilation réelle possible ici)
+## 5. Version **sans robot** vs **avec robot**
 
-Aucun Android SDK / Gradle n'était disponible dans cet environnement de travail, donc **aucun
-build réel n'a pu être exécuté**. À la place, une relecture systématique a été effectuée sur
-les 60 fichiers Kotlin :
-- vérification de l'équilibre des accolades et parenthèses sur chaque fichier ;
-- vérification croisée que chaque `R.string.*`/`R.drawable.*`/`R.array.*` référencé dans le
-  code Kotlin est bien déclaré dans les ressources (`strings.xml` fr/en, `drawable/`,
-  `font_certs.xml`) ;
-- relecture de chaque usage de `Modifier.weight()` pour confirmer qu'il s'exécute bien dans un
-  `RowScope`/`ColumnScope` (piège classique en Compose) ;
-- élimination des imports inutilisés et du code mort identifiés lors de la relecture ;
-- vérification de la cohérence des noms de champs entre les modèles de données Kotlin
-  (`data/model/*.kt`) et leurs usages dans les écrans/composants.
+Une seule application. Deux mécanismes distincts :
 
-Cela **réduit fortement** le risque d'erreurs de compilation mais ne les élimine pas
-totalement (une signature d'API tierce légèrement différente de ce qui est documenté, par
-exemple, resterait invisible sans compilation réelle). Le premier `./gradlew assembleDebug`
-dans Android Studio devra donc servir de validation finale, et il est probable (mais pas
-garanti) qu'il passe sans erreur ou avec seulement quelques ajustements mineurs de signature
-côté LiveKit/Credential Manager.
+- **Interrupteur « Mode robot »** (Configuration du robot, persisté) : active **tous les
+  comportements** robot (connexion au SDK, déplacements, regard, audios, accompagnement).
+  Par défaut : **activé** si l'appareil est un robot OrionStar, **désactivé** sinon.
+- **Corrections d'affichage** (densité 560 dpi, bandeau de la ROM) : liées au **matériel
+  détecté** (`Build.MANUFACTURER == "orionstar"`), **pas** à l'interrupteur — couper le mode robot
+  sur le robot garde un écran lisible. Code : `robot/RobotMode.kt`.
 
----
+| | Tablette classique / mode robot coupé | Robot OrionStar, mode robot activé |
+|---|---|---|
+| Connexion au SDK robot | échoue silencieusement → `RobotController.available = false` | `Robot API connected` |
+| Bouton « Emmène-moi » (quiz) | masqué | visible si une salle est configurée |
+| « Terminer » | retour à l'accueil | + le robot retourne à sa station de recharge |
+| Suivi du regard | — | se tourne vers la personne la plus proche (≤ 1,5 m) |
+| Message vocal d'accueil | — | joué quand quelqu'un s'approche (réglable) |
+| Audios de fin de quiz | — | explication des boutons, « Je vous y emmène », « Nous y voilà », « Merci » |
+| Session vocale | l'IA dit au revoir à la fin | l'IA **propose d'accompagner** le visiteur jusqu'à la salle de création |
+| Taille de l'affichage | normale | densité corrigée (l'écran déclare 560 dpi → tout était zoomé ×3,5) — selon le matériel, quel que soit l'interrupteur |
 
-## 7. État d'avancement — ce qui est fonctionnel vs. ce qui reste à brancher
+### Configuration du robot (dans l'app)
 
-### Pleinement fonctionnel dès l'ouverture du projet (avec la config actuelle)
-- Le design system complet (couleurs, typographie EB Garamond, radius, glass-panel,
-  card-shadow, ai-glow, mic-pulse) porté fidèlement en thème Compose.
-- Les 7 écrans + navigation Compose complète entre eux, avec tous les libellés UI repris
-  du code source (FR par défaut si présent dans le JSON source, sinon EN).
-- La persistance locale (SharedPreferences) de toute la config utilisateur (persona, langue,
-  profondeur, mode, avatar, email récap, imprimante, participants/couleurs), miroir exact des
-  clés `localStorage` utilisées côté web.
-- Les appels API REST vers le backend Lylo réel (`https://lylo-back-production.up.railway.app`
-  par défaut) : session start/get/delete, lookup auth, questions, génération de formules
-  (solo/multi), sauvegarde, impression, test de connexion, liste des imprimantes.
-- Le flux Google OAuth natif (Credential Manager) — fonctionnera si le Web Client ID actuel
-  accepte les requêtes depuis une app Android (à vérifier/étendre dans Google Cloud Console
-  si nécessaire, voir section 2).
-- Le partage de formule par QR code, généré localement (ZXing), pointant vers `/formula` sur
-  le front web existant (fonctionne aussi comme deep link natif `lylo://formula` si l'appli
-  elle-même reçoit ce lien).
+Connecté avec le compte de l'équipe (`it@sdp-paris.com`), une icône **robot** apparaît dans la
+barre du haut de l'accueil → **Configuration du robot** :
 
-### Nécessite une vérification/config avant un run réel en production
-- **LiveKit** : structure et couverture fonctionnelle complètes (voir section 5), mais jamais
-  compilé réellement dans cet environnement — à valider en premier lors de l'ouverture du
-  projet. Aucune clé LiveKit à configurer séparément : l'URL et le token sont fournis par le
-  backend au moment de `POST /api/session/start`, exactement comme côté web.
-- **Certificats Google Fonts Provider** (`font_certs.xml`) — reconstruits de mémoire, à
-  régénérer via l'outil officiel Android Studio avant un build de production pour garantir le
-  chargement d'EB Garamond (repli silencieux sur police système sinon, pas de crash).
-- **Logo SDP** : remplacé par un placeholder simple (disque de couleur primary / icône
-  vectorielle) dans `Navbar.kt` et `res/drawable/ic_launcher_foreground.xml` — à remplacer par
-  le vrai `logo-sdp.png` du front web pour une fidélité pixel-perfect.
-- **Avatars statiques** (`/avatar-f.jpg`, `/avatar-h.jpg` côté web) : remplacés par
-  `res/drawable/avatar_placeholder.xml` (disque uni) — à remplacer par les vraies images.
-- **Audio d'introduction** (`/intro-girl-fr.wav`, `/intro-boy-en.wav`) : le bouton
-  "Introduction" de `HomeScreen.kt` bascule un état de lecture visuel mais ne joue **aucun
-  son réel** — ces fichiers audio n'étaient pas inclus dans les dumps source lus et n'ont pas
-  été portés en `res/raw/`. À ajouter en copiant les fichiers depuis `lylo-front/public/` et
-  en câblant un `MediaPlayer`/`ExoPlayer` sur le clic.
+- **Mode robot** : en premier ; désactivé, toutes les options ci-dessous sont masquées.
+- **Message vocal d'accueil** : activer/couper, fréquence (à chaque passage, toutes les 30 s,
+  1 min, 2 min, 5 min).
+- **Retour au point de recharge** : renvoie le robot sur sa station.
+- **Lieux** : associer chaque salle (ex. *Salle de création*) à un **point de la carte** du
+  robot. L'IA annonce le nom de la salle, le robot se rend au point associé.
 
-### Limitations connues / écarts assumés par rapport au web
-- Pas de vrai `backdrop-filter` CSS en Compose : `glassPanel()`/`glassNav()` approximent
-  l'effet verre dépoli avec un fond blanc translucide plutôt qu'un flou du contenu
-  sous-jacent — visuellement très proche sur les fonds utilisés dans l'app, mais pas
-  physiquement identique pixel pour pixel.
-- Le toggle "plein écran" du panneau de configuration web (API Fullscreen du navigateur) n'a
-  pas d'équivalent direct utile côté natif — une app Android tourne déjà en plein écran par
-  design ; ce contrôle a été volontairement omis plutôt que simulé sans effet réel. Un mode
-  kiosque (Lock Task Mode) serait l'équivalent natif pertinent si un usage borne verrouillée
-  est souhaité, non implémenté ici.
-- `BluetoothOutputEnforcer` (forçage de sortie audio casque Bluetooth) non porté — voir
-  section 5 pour le détail et la piste de correctif native (`AudioManager`).
-- Les outils de debug web (`DevNavigator`, `DebugAudioOverlay`) n'ont pas d'équivalent —
-  hors périmètre d'une app de production sur tablette.
-- Le champ email de `ConfigPanel` (récap par email) est un simple `BasicTextField` sans
-  clavier `KeyboardType.Email` explicite ni validation de format — fonctionnellement correct
-  mais un peu moins guidé que l'`<input type="email">` HTML natif du web.
+### Accompagnement en session vocale
+
+1. Au démarrage, la tablette annonce au backend `guide_destination` (« la salle de création »),
+   **seulement** si le robot est connecté et que la salle est associée à un point.
+2. En fin de parcours, l'IA propose : « Voulez-vous que je vous accompagne jusqu'à la salle
+   de création ? »
+3. Si oui : l'agent envoie `robot_navigate`, le robot part ; la tablette renvoie
+   `robot_arrived` (ou `robot_failed`) et l'IA conclut : « Nous y voilà… cliquez sur Terminer ».
+
+Côté backend : `lylo-back/app/agent/prompts/guide.py` et `agent.py` (`guide_visitor`).
 
 ---
 
-## 8. Dépendances Gradle principales ajoutées
+## 6. Fichiers propres au robot
 
-Toutes déclarées dans `app/build.gradle.kts` :
+| Fichier | Rôle |
+|---|---|
+| `app/libs/robotservice.jar` | SDK OrionStar (navigation, carte, recharge, vision) |
+| `app/build.gradle.kts` | déclare le jar **et Gson** (requis par le SDK, sinon la connexion échoue) |
+| `app/src/main/AndroidManifest.xml` | permission `com.ainirobot.coreservice.robotSettingProvider` |
+| `app/src/main/java/com/lylo/tablet/robot/RobotMode.kt` | interrupteur « Mode robot » + détection du matériel OrionStar |
+| `app/src/main/java/com/lylo/tablet/robot/RobotController.kt` | connexion au SDK, liste des points, navigation, retour à la recharge, suivi du regard |
+| `…/robot/RobotDestination.kt` | lieux nommés (*Salle de création*) ↔ point de la carte, noms prononcés par l'IA |
+| `…/robot/VoicePlayer.kt` | lecture des audios embarqués (un à la fois) |
+| `…/robot/GreetingPlayer.kt` | message d'accueil : activation, fréquence |
+| `…/ui/screens/robot/RobotSettingsScreen.kt` | page **Configuration du robot** |
+| `…/ui/components/RobotGoButton.kt` | bouton « Emmène-moi » (mode quiz) |
+| `…/ui/components/LyloDialog.kt` | modales à la bonne taille sur l'écran du robot |
+| `…/MainActivity.kt` | correction de densité + décalage sous le bandeau de la ROM |
+| `…/viewmodel/SessionViewModel.kt` | accompagnement vocal : `guide_destination`, `robot_navigate`, `robot_arrived` |
+| `app/src/main/assets/audio/` | audios embarqués — convention dans [`assets/audio/README.md`](app/src/main/assets/audio/README.md) |
 
-- `androidx.navigation:navigation-compose` — navigation entre les 7 écrans
-- `io.livekit:livekit-android` — SDK LiveKit officiel (audio/vidéo temps réel + data channels)
-- `androidx.credentials:credentials` + `credentials-play-services-auth` +
-  `com.google.android.libraries.identity.googleid:googleid` — Google OAuth natif
-- `io.coil-kt.coil3:coil-compose` + `coil-network-okhttp` — chargement d'images distantes
-  (photos des choix du quiz, avatar)
-- `com.squareup.retrofit2:retrofit` + `converter-kotlinx-serialization` +
-  `com.squareup.okhttp3:okhttp` (+ `logging-interceptor`) — client API REST
-- `org.jetbrains.kotlinx:kotlinx-serialization-json` — sérialisation des modèles
-- `com.google.zxing:core` — génération de QR code locale
-- `androidx.datastore:datastore-preferences` — présent en dépendance pour extension future
-  (l'app utilise actuellement `SharedPreferences` via `LocalPrefs.kt` pour coller au pattern
-  synchrone de `localStorage`, voir section 3)
-- `androidx.compose.ui:ui-text-google-fonts` — chargement de la police EB Garamond
+### Audios
+
+```
+app/src/main/assets/audio/<catégorie>/<langue>/<catégorie>_<langue>_<nn>.wav
+```
+
+| Catégorie | Quand |
+|---|---|
+| `greetings` | accueil, quelqu'un s'approche |
+| `formula_intro` | quiz : arrivée sur la page pyramide |
+| `guide_start` | quiz : clic sur « Emmène-moi » |
+| `guide_arrived` | quiz : robot arrivé |
+| `goodbye` | quiz : clic sur « Terminer » |
+
+Langues : `fr`, `en`, `es`, `de`, `ar`, `ru` (repli sur `fr`). Plusieurs fichiers dans un
+dossier = variante tirée au hasard. Ajouter un audio = déposer le fichier puis `make install`.
 
 ---
 
-## 9. Prochaines étapes suggérées
+## 7. Tout lancer en local (front, back, agent, tablette)
 
-1. Ouvrir le projet dans Android Studio, laisser Gradle synchroniser, corriger les éventuelles
-   erreurs de compilation résiduelles (attendues mineures, voir section 6).
-2. Régénérer `font_certs.xml` via l'assistant officiel Android Studio.
-3. Remplacer les placeholders visuels (logo, avatars, éventuellement l'icône de lancement)
-   par les vrais assets du front web (`lylo-front/public/`).
-4. Ajouter les fichiers audio d'introduction en `res/raw/` et câbler leur lecture.
-5. Tester le flux LiveKit de bout en bout sur un vrai device (tablette) avec micro/caméra,
-   contre le backend de production ou un environnement de test.
-6. Vérifier la configuration Google Cloud Console pour le flux Credential Manager depuis une
-   app Android (empreinte de signature si nécessaire selon les restrictions du projet).
+Les dépôts sont côte à côte : `lylo-back/`, `lylo-front/`, `lylo-tablet/`.
+
+### Récupérer le code (première fois)
+
+```bash
+mkdir Lylo && cd Lylo
+git clone https://github.com/Studio-des-parfums/lylo-back.git
+git clone https://github.com/Studio-des-parfums/lylo-front.git
+git clone https://github.com/Studio-des-parfums/lylo-tablette.git lylo-tablet
+
+# Backend : Python 3.13 + dépendances
+cd lylo-back
+python3.13 -m venv venv
+venv/bin/pip install -r requirements.txt
+cp .env.exemple .env        # clés LiveKit, Deepgram, Cartesia, OpenAI, Beyond Presence : à demander à l'équipe
+cd ..
+
+# Front web (facultatif pour la tablette)
+cd lylo-front && npm install && cd ..   # .env (NEXT_PUBLIC_API_URL…) : à demander à l'équipe
+
+# Tablette
+cd lylo-tablet
+cp local.properties.example local.properties   # puis compléter (voir §2)
+```
+
+Prérequis machine : Docker Desktop (base Postgres), Python 3.13, Node 20+, JDK 17 + SDK
+Android (§1). Les fichiers `.env` et `local.properties` ne sont **jamais** versionnés : ils
+contiennent des secrets.
+
+### Ordre de lancement pour une démo sur le robot
+
+1. Base : `docker compose … up -d db` (ci-dessous)
+2. API hors Docker (ci-dessous)
+3. Agent vocal avec `LIVEKIT_AGENT_NAME=lylo-dev` — **un seul** agent à la fois
+   (`pgrep -fl "agent.py"` pour vérifier)
+4. `make connect ROBOT_IP=…` puis `adb reverse tcp:8000 tcp:8000`
+5. `make install ROBOT_IP=…`
+6. Dans l'app, compte `it@sdp-paris.com` → icône robot → choisir le lieu de fin de parcours
+
+### Backend + base de données (`lylo-back`)
+
+```bash
+cd lylo-back
+# Base Postgres locale (Docker, port 5433)
+COMPOSE_DISABLE_ENV_FILE=1 docker compose -f docker-compose.local.yml up -d db
+
+# Migrations (une fois, puis à chaque nouvelle migration)
+DB_HOST=localhost DB_PORT=5433 DB_USER=lylo DB_PASSWORD=lylo DB_NAME=lylo \
+  venv/bin/alembic upgrade head
+
+# API sur http://localhost:8000
+DB_HOST=localhost DB_PORT=5433 DB_USER=lylo DB_PASSWORD=lylo DB_NAME=lylo \
+LIVEKIT_AGENT_NAME=lylo-dev \
+  venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+> ⚠️ Le `.env` de `lylo-back` pointe vers la base de **prod** : en local, toujours surcharger
+> les variables `DB_*` comme ci-dessus.
+>
+> On lance l'API **hors Docker** : sur Mac, le relais de port de Docker Desktop perd une partie
+> des connexions venant d'un autre appareil (tablette/robot) → erreurs `failed to connect`.
+> Tout-en-Docker reste possible pour le web seul :
+> `COMPOSE_DISABLE_ENV_FILE=1 docker compose -f docker-compose.local.yml up -d --build`.
+
+### Agent vocal (`lylo-back`, 2ᵉ terminal)
+
+```bash
+cd lylo-back
+LIVEKIT_AGENT_NAME=lylo-dev BACKEND_URL=http://localhost:8000 venv/bin/python agent.py dev
+```
+
+`LIVEKIT_AGENT_NAME=lylo-dev` est **indispensable** : le projet LiveKit est partagé avec la
+prod ; sans ce nom, une session locale pourrait être prise par l'agent de prod (ou l'inverse).
+L'agent ne recharge pas le code tout seul : le relancer après une modification.
+
+### Front web (`lylo-front`, 3ᵉ terminal)
+
+```bash
+cd lylo-front
+npm install        # première fois
+npm run dev        # http://localhost:3000 — backend visé : NEXT_PUBLIC_API_URL dans .env
+```
+
+### Tablette / robot sur le backend local
+
+L'appareil ne peut pas joindre `localhost` du Mac. Le plus fiable : **`adb reverse`** (le
+backend passe par la connexion adb, pas par le Wi-Fi).
+
+```bash
+adb -s 192.168.0.56:5555 reverse tcp:8000 tcp:8000
+```
+
+Puis, **temporairement** (à ne pas commiter) :
+
+1. `local.properties` : `LYLO_API_BASE_URL=http://127.0.0.1:8000`
+2. `app/src/main/res/xml/network_security_config.xml` : autoriser le HTTP vers `127.0.0.1`
+   (l'app n'autorise que le HTTPS) :
+   ```xml
+   <domain-config cleartextTrafficPermitted="true">
+       <domain includeSubdomains="false">127.0.0.1</domain>
+   </domain-config>
+   ```
+3. `make install ROBOT_IP=192.168.0.56`
+
+`adb reverse` disparaît si la connexion adb se réinitialise (`adb reverse --list` vide → erreur
+`Failed to connect to /127.0.0.1:8000` dans l'app) : le relancer.
+
+**Revenir à la prod** : remettre `LYLO_API_BASE_URL` de prod, annuler la modification de
+`network_security_config.xml`, puis `make install`.
+
+---
+
+## 8. Dépannage
+
+| Symptôme | Cause probable |
+|---|---|
+| « Le robot n'est pas connecté : cette tablette n'a pas les services robot » sur le robot | dépendance Gson absente du build (voir `build.gradle.kts`) ; logs : `NoClassDefFoundError … Gson` |
+| Tout est énorme sur le robot | correction de densité absente (`MainActivity.kt`) |
+| Une modale est coupée ou zoomée | utiliser `LyloDialog` au lieu de `Dialog` |
+| `failed to connect to /192.168.x.x (port 8000)` | backend local joint par le Wi-Fi → passer par `adb reverse` |
+| `Failed to connect to /127.0.0.1:8000` | `adb reverse` perdu → `adb reverse tcp:8000 tcp:8000` |
+| Tête immobile, pas de liste de lieux, logs `Focus follow start code=-7` | app lancée par `adb` (`am start` / `monkey`) : le launcher du robot ne lui donne pas le contrôle (`-7` = permission refusée). Toujours ouvrir Lylo **depuis l'icône de l'accueil du robot**. Vérif : `adb logcat \| grep "Check permission"` → `current : com.lylo.tablet` |
+| Pas de liste de lieux | robot non localisé sur sa carte, ou pas de carte active |
+| Pas de message d'accueil | message coupé dans Configuration du robot, ou pas sur la page d'accueil |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | une version signée autrement est installée : la désinstaller d'abord |

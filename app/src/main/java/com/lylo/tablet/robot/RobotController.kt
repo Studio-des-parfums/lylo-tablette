@@ -57,8 +57,30 @@ object RobotController {
     private var focusHandler: Handler? = null
     private val focusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** SDK robot connecté (indépendamment de l'interrupteur « Mode robot »). */
+    @Volatile private var sdkAvailable = false
+    /** Disponible = SDK connecté ET mode robot activé (voir [RobotMode]). */
     private val _available = MutableStateFlow(false)
     val available: StateFlow<Boolean> = _available.asStateFlow()
+
+    private fun setSdkAvailable(value: Boolean) {
+        sdkAvailable = value
+        _available.value = value && RobotMode.enabled.value
+    }
+
+    /** Interrupteur « Mode robot » : coupe ou relance tous les comportements robot. */
+    fun onRobotModeChanged(context: Context, enabled: Boolean) {
+        _available.value = sdkAvailable && enabled
+        if (enabled) {
+            connect(context)
+            tryStartFocus()
+        } else {
+            pauseFocus()
+            if (_navigation.value is NavigationState.Moving) stopNavigation()
+            VoicePlayer.stop()
+            ReceptionController.stop("robot_mode_off")
+        }
+    }
 
     private val _navigation = MutableStateFlow<NavigationState>(NavigationState.Idle)
     val navigation: StateFlow<NavigationState> = _navigation.asStateFlow()
@@ -88,13 +110,17 @@ object RobotController {
     private val moduleCallback = object : ModuleCallbackApi() {
         override fun onSendRequest(reqId: Int, reqType: String?, reqText: String?, reqParam: String?): Boolean = true
         override fun onHWReport(hwFunction: Int, cmdType: String?, hwReport: String?) {}
-        override fun onSuspend() { _available.value = false }
-        override fun onRecovery() { _available.value = true; tryStartFocus() }
+        override fun onSuspend() { setSdkAvailable(false) }
+        override fun onRecovery() { setSdkAvailable(true); tryStartFocus() }
     }
 
     /** Idempotent : appelé au démarrage de l'app et à chaque retour au premier plan (comme nono). */
     fun connect(context: Context) {
-        if (connected || connecting) return
+        if (!RobotMode.enabled.value) return
+        if (connected || connecting) {
+            _available.value = sdkAvailable
+            return
+        }
         connecting = true
         runCatching {
             val thread = callbackThread ?: HandlerThread("RobotSdkCallbacks").also {
@@ -108,7 +134,7 @@ object RobotController {
                     connected = true
                     robotApi.setCallback(moduleCallback)
                     robotApi.setResponseThread(thread)
-                    _available.value = true
+                    setSdkAvailable(true)
                     focusHandler = Handler(thread.looper)
                     tryStartFocus()
                 }
@@ -116,7 +142,7 @@ object RobotController {
                 override fun handleApiDisabled() {
                     Log.w(TAG, "Robot API disabled")
                     connecting = false
-                    _available.value = false
+                    setSdkAvailable(false)
                 }
 
                 override fun handleApiDisconnected() {
@@ -124,14 +150,14 @@ object RobotController {
                     focusRunning = false
                     connecting = false
                     connected = false
-                    _available.value = false
+                    setSdkAvailable(false)
                 }
             })
         }.onFailure {
             // Tablette classique : pas de services robot installés.
             Log.w(TAG, "Robot SDK unavailable, robot features disabled", it)
             connecting = false
-            _available.value = false
+            setSdkAvailable(false)
         }
     }
 
@@ -194,6 +220,7 @@ object RobotController {
     /** Personne perdue (ou refus) : on attend un peu puis on cherche la suivante. */
     private fun onFocusEnded() {
         focusRunning = false
+        ReceptionController.onPersonLost()
         focusHandler?.postDelayed({ tryStartFocus() }, FOCUS_RESTART_DELAY_MS)
     }
 

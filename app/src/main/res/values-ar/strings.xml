@@ -365,6 +365,8 @@
 
     <!-- Robot -->
     <string name="robot_settings_title">إعدادات الروبوت</string>
+    <string name="robot_settings_mode">وضع الروبوت</string>
+    <string name="robot_settings_mode_hint">فعّله على روبوت OrionStar: التنقل، تتبع النظر، الرسائل الصوتية، المرافقة.</string>
     <string name="robot_settings_subtitle">اختر لكل مكان نقطة الخريطة التي يتوجه إليها الروبوت.</string>
     <string name="robot_settings_current">%1$s ← نقطة الخريطة: %2$s</string>
     <string name="robot_settings_destinations">الأماكن</string>
@@ -374,6 +376,8 @@
     <string name="robot_settings_empty">لا توجد نقاط محفوظة على الخريطة النشطة للروبوت.</string>
     <string name="robot_settings_clear">إزالة النقطة المحددة</string>
     <string name="robot_settings_greeting">رسالة ترحيب صوتية</string>
+    <string name="robot_settings_reception">وضع الاستقبال</string>
+    <string name="robot_settings_reception_hint">محادثة صوتية عندما يقترب شخص ويتحدث إلى الروبوت.</string>
     <string name="robot_settings_greeting_hint">تشغيل رسالة عند اقتراب شخص، في الصفحة الرئيسية.</string>
     <string name="robot_settings_greeting_frequency">التكرار</string>
     <string name="robot_settings_greeting_always">في كل مرة</string>
