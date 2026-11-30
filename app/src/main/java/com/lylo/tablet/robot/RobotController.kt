@@ -54,6 +54,14 @@ object RobotController {
     @Volatile private var focusWanted = false
     @Volatile private var focusRunning = false
     @Volatile private var chargeReturning = false
+
+    /**
+     * Le robot a quitté sa place (accompagnement, « Emmène-moi ») et n'y est pas encore revenu :
+     * pas de phrase d'accroche tant que c'est le cas. Remis à false à la fin du retour à la station
+     * (réussi ou non) ou si la navigation échoue.
+     */
+    @Volatile var awayFromBase = false
+        private set
     private var focusHandler: Handler? = null
     private val focusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -97,6 +105,7 @@ object RobotController {
         get() = _navigation.value
         set(value) {
             _navigation.value = value
+            if (value is NavigationState.Failed) awayFromBase = false
             if (value !is NavigationState.Idle) _navigationEvents.tryEmit(value)
         }
 
@@ -266,6 +275,7 @@ object RobotController {
             return
         }
         navigationValue = NavigationState.Moving(goal)
+        awayFromBase = true
         // Le retour à la station occupe le châssis : sans l'arrêter, la navigation est refusée (-6).
         cancelReturnToCharge()
 
@@ -307,6 +317,7 @@ object RobotController {
                     override fun onResult(status: Int, responseString: String?, extraData: String?) {
                         Log.d(TAG, "Return to charge result status=$status response=$responseString")
                         chargeReturning = false
+                        awayFromBase = false
                         tryStartFocus()
                     }
 
@@ -314,6 +325,7 @@ object RobotController {
                     override fun onError(errorCode: Int, errorString: String?) {
                         Log.w(TAG, "Return to charge error code=$errorCode message=$errorString")
                         chargeReturning = false
+                        awayFromBase = false
                         tryStartFocus()
                     }
                 },
@@ -321,6 +333,7 @@ object RobotController {
             if (code < 0) {
                 Log.w(TAG, "Return to charge refused code=$code")
                 chargeReturning = false
+                awayFromBase = false
                 tryStartFocus()
             }
             code >= 0

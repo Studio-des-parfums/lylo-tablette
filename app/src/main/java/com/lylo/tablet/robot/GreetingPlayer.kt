@@ -54,6 +54,17 @@ object GreetingPlayer {
     @Synchronized
     fun onPersonDetected() {
         if (!enabled || VoicePlayer.isPlaying) return
+        // Pas d'accroche tant que le robot n'est pas revenu à sa place (accompagnement en cours).
+        if (RobotController.awayFromBase) return
+        if (RobotAgent.isRobotAi) {
+            // Accueil IA du robot : c'est l'IA elle-même qui parle (même voix), plus d'audio enregistré.
+            if (!soundEnabled || !RobotAgent.isActive) return
+            val now = SystemClock.elapsedRealtime()
+            if (lastPlayedAt != 0L && now - lastPlayedAt < cooldownSeconds * 1_000L) return
+            lastPlayedAt = now
+            RobotAgent.greet()
+            return
+        }
         // Accueil LiveKit : après le message, on ouvre l'écoute. Accueil IA du robot : le robot
         // écoute de lui-même (AgentOS), le message audio sert seulement d'accroche.
         val reception = ReceptionController.enabled && !RobotAgent.isRobotAi

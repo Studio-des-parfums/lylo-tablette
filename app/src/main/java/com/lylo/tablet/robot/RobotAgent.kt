@@ -136,6 +136,21 @@ object RobotAgent {
         apply()
     }
 
+    /** L'IA du robot écoute et parle (page d'accueil, mode réception IA du robot). */
+    val isActive: Boolean
+        get() = agent != null && onHome && engine == Engine.ROBOT_AI &&
+            ReceptionController.enabled && RobotMode.enabled.value
+
+    /**
+     * Phrase d'accroche dite par l'IA du robot elle-même (même voix que la conversation) quand
+     * une personne entre dans son champ de vision. Appelé par [GreetingPlayer].
+     */
+    fun greet() {
+        if (!isActive) return
+        val en = guideLanguage() == "en"
+        say(if (en) "Hello! Do you need any information?" else "Bonjour ! Avez-vous besoin d'informations ?")
+    }
+
     /** Page d'accueil visible ou non (HomeScreen). */
     fun setOnHome(visible: Boolean) {
         onHome = visible
@@ -271,11 +286,13 @@ object RobotAgent {
             }
             RobotController.clearNavigationResult()
             if (result is RobotController.NavigationState.Arrived) {
-                say(if (en) "Here we are: ${place.en}. I'm heading back to the entrance." else "Nous y voilà : ${place.fr}. Je retourne à l'accueil.")
+                say(if (en) "Here we are: ${place.en}. I'm now going back to my place." else "Nous y voilà : ${place.fr}. Je retourne maintenant à ma place.")
                 kotlinx.coroutines.delay(GUIDE_RETURN_DELAY_MS)
                 RobotController.returnToCharge()
             } else {
                 Log.w(TAG, "Accompagnement impossible : $result")
+                // Le robot a pu s'arrêter en route : il rentre à sa place.
+                RobotController.returnToCharge()
                 say(if (en) "Sorry, I can't take you there right now. ${place.wayEn}" else "Désolée, je ne peux pas vous y emmener pour le moment. ${place.wayFr}")
             }
         }
