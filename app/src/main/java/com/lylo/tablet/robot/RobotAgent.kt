@@ -20,8 +20,9 @@ private const val TAG = "RobotAgent"
 private const val ACTION_START = "com.lylo.tablet.START_PERFUME_CREATION"
 private const val ACTION_GUIDE = "com.lylo.tablet.GUIDE_TO_PLACE"
 private const val ACTION_WHERE_IS = "com.lylo.tablet.WHERE_IS_PLACE"
-/** Pause sur place avant le retour du robot à sa station. */
-private const val GUIDE_RETURN_DELAY_MS = 8_000L
+/** Silence du visiteur, après « Avez-vous besoin d'autre chose ? », avant le retour à sa place. */
+private const val AFTER_ARRIVAL_SILENCE_MS = 5_000L
+private const val ACTION_BACK_TO_PLACE = "com.lylo.tablet.BACK_TO_PLACE"
 
 /**
  * Lieux vers lesquels l'IA du robot peut accompagner un visiteur depuis l'accueil.
@@ -114,9 +115,11 @@ object RobotAgent {
                     registerAction(startAction())
                     registerAction(whereIsAction())
                     registerAction(guideAction())
+                    registerAction(backToPlaceAction())
                     setOnAgentStatusChangedListener(object : OnAgentStatusChangedListener {
                         override fun onStatusChanged(status: String, message: String?): Boolean {
                             Log.d(TAG, "Agent status=$status message=$message")
+                            onAgentStatus(status)
                             return false
                         }
                     })
@@ -186,10 +189,68 @@ object RobotAgent {
     /** Langue des phrases d'accompagnement ("fr" / "en"), celle choisie sur l'accueil. */
     private fun guideLanguage(): String = if (GreetingPlayer.language == "en") "en" else "fr"
 
-    private fun say(text: String) {
-        runCatching { AgentCore.tts(text, 180_000L, null) }
-            .onFailure { Log.w(TAG, "TTS impossible", it) }
+    private fun say(text: String, onEnd: (() -> Unit)? = null) {
+        val callback = onEnd?.let { done ->
+            object : com.ainirobot.agent.TTSCallback {
+                override fun onTaskEnd(status: Int, result: String?) { main.post(done) }
+            }
+        }
+        runCatching { AgentCore.tts(text, 180_000L, callback) }
+            .onFailure { Log.w(TAG, "TTS impossible", it); onEnd?.let { main.post(it) } }
     }
+
+    // ── Après l'arrivée : « Avez-vous besoin d'autre chose ? » ─────────────────────────────
+    /** Le robot est arrivé et attend la réponse du visiteur avant de rentrer. */
+    @Volatile private var awaitingAfterArrival = false
+    private val backToPlaceRunnable = Runnable { goBackToPlace(silent = true) }
+
+    private fun startSilenceTimer() {
+        main.removeCallbacks(backToPlaceRunnable)
+        if (awaitingAfterArrival) main.postDelayed(backToPlaceRunnable, AFTER_ARRIVAL_SILENCE_MS)
+    }
+
+    private fun cancelSilenceTimer() = main.removeCallbacks(backToPlaceRunnable)
+
+    /** Statuts de l'agent pendant l'attente : le visiteur parle → on attend ; réponse finie → 5 s. */
+    private fun onAgentStatus(status: String) {
+        if (!awaitingAfterArrival) return
+        when (status) {
+            "listening", "processing", "thinking" -> main.post { cancelSilenceTimer() }
+            "reset_status" -> main.post { startSilenceTimer() }
+        }
+    }
+
+    /** Retour à la station : sans réponse ([silent]) ou parce que le visiteur n'a besoin de rien. */
+    private fun goBackToPlace(silent: Boolean) {
+        if (!awaitingAfterArrival) return
+        awaitingAfterArrival = false
+        cancelSilenceTimer()
+        val en = guideLanguage() == "en"
+        val text = when {
+            silent && en -> "I'm going back to my place."
+            silent -> "Je retourne à ma place."
+            en -> "Very well, have a nice day! I'm going back to my place."
+            else -> "Très bien, bonne journée ! Je retourne à ma place."
+        }
+        say(text) { RobotController.returnToCharge() }
+    }
+
+    /** « Non merci, c'est tout » après un accompagnement → retour à sa place. */
+    private fun backToPlaceAction() = Action(
+        ACTION_BACK_TO_PLACE,
+        "Retourner à sa place",
+        "Juste après avoir accompagné un visiteur, quand il répond qu'il n'a besoin de rien d'autre " +
+            "(« non merci », « c'est tout », « ça ira »), déclenche cette action pour retourner à ta place.",
+        emptyList(),
+        object : ActionExecutor {
+            override fun onExecute(action: Action, params: Bundle?): Boolean {
+                Log.d(TAG, "Action Retourner à sa place (attente=$awaitingAfterArrival)")
+                action.notify()
+                main.post { goBackToPlace(silent = false) }
+                return true
+            }
+        },
+    )
 
     /**
      * « Où sont les toilettes ? » → le robot annonce qu'il accompagne, se déplace vers le point
@@ -277,6 +338,9 @@ object RobotAgent {
             say(if (en) place.wayEn else place.wayFr)
             return
         }
+        // Nouvelle destination demandée pendant l'attente après une arrivée : on y va directement.
+        awaitingAfterArrival = false
+        cancelSilenceTimer()
         say(if (en) "Follow me, I'll take you to ${place.en}." else "Suivez-moi, je vous accompagne vers ${place.fr}.")
         RobotController.navigateTo(point)
         guideJob?.cancel()
@@ -286,9 +350,10 @@ object RobotAgent {
             }
             RobotController.clearNavigationResult()
             if (result is RobotController.NavigationState.Arrived) {
-                say(if (en) "Here we are: ${place.en}. I'm now going back to my place." else "Nous y voilà : ${place.fr}. Je retourne maintenant à ma place.")
-                kotlinx.coroutines.delay(GUIDE_RETURN_DELAY_MS)
-                RobotController.returnToCharge()
+                awaitingAfterArrival = true
+                say(if (en) "Here we are: ${place.en}. Do you need anything else?" else "Nous y voilà : ${place.fr}. Avez-vous besoin d'autre chose ?") {
+                    startSilenceTimer()
+                }
             } else {
                 Log.w(TAG, "Accompagnement impossible : $result")
                 // Le robot a pu s'arrêter en route : il rentre à sa place.
@@ -307,6 +372,9 @@ object RobotAgent {
         object : ActionExecutor {
             override fun onExecute(action: Action, params: Bundle?): Boolean {
                 Log.d(TAG, "Action Commencer déclenchée à la voix")
+                // Le visiteur lance le parcours sur place : le robot ne repart pas avec l'écran.
+                awaitingAfterArrival = false
+                main.post { cancelSilenceTimer() }
                 main.post { onStartRequested?.invoke() }
                 action.notify()
                 return true
