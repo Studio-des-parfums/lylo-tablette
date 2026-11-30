@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "RobotAgent"
 private const val ACTION_START = "com.lylo.tablet.START_PERFUME_CREATION"
 private const val ACTION_GUIDE = "com.lylo.tablet.GUIDE_TO_PLACE"
+private const val ACTION_WHERE_IS = "com.lylo.tablet.WHERE_IS_PLACE"
 /** Pause sur place avant le retour du robot à sa station. */
 private const val GUIDE_RETURN_DELAY_MS = 8_000L
 
@@ -100,15 +101,18 @@ object RobotAgent {
                     )
                     setStyle("Phrases courtes et naturelles, à l'oral, vouvoiement, une question à la fois.")
                     setObjective(
-                        "Répondre aux questions des visiteurs sur le Studio des Parfums, les accompagner aux " +
-                            "toilettes, dans une salle de création ou à la salle VIP s'ils le demandent (en demandant « la grande ou " +
-                            "la petite salle ? » s'ils ne précisent pas), et donner envie de " +
+                        "Répondre aux questions des visiteurs sur le Studio des Parfums. Quand on demande où se " +
+                            "trouve un lieu (toilettes, salle de création, salle VIP), indiquer le chemin puis " +
+                            "proposer d'accompagner, et n'accompagner qu'avec l'accord du visiteur ; pour la salle " +
+                            "de création, demander « la grande ou la petite salle ? » si ce n'est pas précisé. " +
+                            "Donner envie de " +
                             "créer son parfum sur mesure. Quand la personne veut commencer, déclencher " +
                             "l'action de démarrage de la création de parfum."
                     )
                     registerAction(Actions.SAY)
                     registerAction(Actions.KNOWLEDGE_QA)
                     registerAction(startAction())
+                    registerAction(whereIsAction())
                     registerAction(guideAction())
                     setOnAgentStatusChangedListener(object : OnAgentStatusChangedListener {
                         override fun onStatusChanged(status: String, message: String?): Boolean {
@@ -176,35 +180,75 @@ object RobotAgent {
      * « Où sont les toilettes ? » → le robot annonce qu'il accompagne, se déplace vers le point
      * de la carte, annonce l'arrivée, puis retourne seul à sa station après [GUIDE_RETURN_DELAY_MS].
      */
-    private fun guideAction() = Action(
-        ACTION_GUIDE,
-        "Accompagner",
-        "Accompagne physiquement le visiteur jusqu'à un lieu du Studio quand il demande où il se trouve " +
-            "ou demande à y aller (par exemple « où sont les toilettes ? »). Lieux : " +
-            GuidePlace.entries.joinToString("; ") { "${it.name} = ${it.description}" } + ". " +
-            "IMPORTANT : si le visiteur demande seulement « la salle de création » sans préciser " +
-            "laquelle, ne déclenche PAS cette action : demande-lui d'abord « La grande salle ou la " +
-            "petite salle ? », puis déclenche l'action avec ROOM_1 (grande) ou ROOM_2 (petite).",
-        listOf(
-            com.ainirobot.agent.base.Parameter(
-                "place",
-                com.ainirobot.agent.base.ParameterType.ENUM,
-                "Lieu demandé par le visiteur",
-                true,
-                GuidePlace.entries.map { it.name },
-            )
-        ),
+    private val placesDoc: String
+        get() = GuidePlace.entries.joinToString("; ") { "${it.name} = ${it.description}" }
+
+    private fun placeParam(required: Boolean) = com.ainirobot.agent.base.Parameter(
+        "place",
+        com.ainirobot.agent.base.ParameterType.ENUM,
+        "Lieu concerné",
+        required,
+        GuidePlace.entries.map { it.name },
+    )
+
+    /** Dernier lieu indiqué : un simple « oui » à « souhaitez-vous que je vous y emmène ? » y mène. */
+    @Volatile private var lastIndicatedPlace: GuidePlace? = null
+
+    /** « Où sont les toilettes ? » → indication du chemin + proposition d'accompagner, sans bouger. */
+    private fun whereIsAction() = Action(
+        ACTION_WHERE_IS,
+        "Indiquer",
+        "Quand le visiteur demande OÙ se trouve un lieu du Studio (par exemple « où sont les " +
+            "toilettes ? »), indique le chemin et propose de l'accompagner, sans te déplacer. " +
+            "Lieux : $placesDoc. Si le visiteur dit seulement « la salle de création », demande d'abord " +
+            "« La grande salle ou la petite salle ? » avant de déclencher cette action.",
+        listOf(placeParam(required = true)),
         object : ActionExecutor {
             override fun onExecute(action: Action, params: Bundle?): Boolean {
                 val place = GuidePlace.entries.firstOrNull { it.name == params?.getString("place") }
-                Log.d(TAG, "Action Accompagner place=$place")
+                Log.d(TAG, "Action Indiquer place=$place")
                 action.notify()
-                if (place == null) return true
-                main.post { startGuide(place) }
+                if (place != null) main.post { indicate(place) }
                 return true
             }
         },
     )
+
+    /** Accompagnement physique : seulement après accord du visiteur ou demande explicite. */
+    private fun guideAction() = Action(
+        ACTION_GUIDE,
+        "Accompagner",
+        "Accompagne physiquement le visiteur jusqu'à un lieu du Studio, UNIQUEMENT s'il accepte " +
+            "d'être accompagné (par exemple « oui » après « souhaitez-vous que je vous y emmène ? ») ou " +
+            "s'il demande explicitement à être emmené (« emmenez-moi aux toilettes »). Ne pas utiliser " +
+            "pour une simple question « où est… ? » (utiliser l'action Indiquer). Lieux : $placesDoc. " +
+            "Si le lieu n'est pas précisé, c'est le dernier lieu indiqué.",
+        listOf(placeParam(required = false)),
+        object : ActionExecutor {
+            override fun onExecute(action: Action, params: Bundle?): Boolean {
+                val place = GuidePlace.entries.firstOrNull { it.name == params?.getString("place") }
+                    ?: lastIndicatedPlace
+                Log.d(TAG, "Action Accompagner place=$place")
+                action.notify()
+                if (place != null) main.post { startGuide(place) }
+                return true
+            }
+        },
+    )
+
+    private fun indicate(place: GuidePlace) {
+        val en = guideLanguage() == "en"
+        val canGuide = place.mapPoint != null && RobotController.available.value
+        lastIndicatedPlace = place.takeIf { canGuide }
+        val way = if (en) place.wayEn else place.wayFr
+        say(
+            when {
+                !canGuide -> way
+                en -> "$way Would you like me to take you there?"
+                else -> "$way Souhaitez-vous que je vous y emmène ?"
+            }
+        )
+    }
 
     private var guideJob: kotlinx.coroutines.Job? = null
 
