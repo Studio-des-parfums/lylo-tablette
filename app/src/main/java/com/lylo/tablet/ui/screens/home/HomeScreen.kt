@@ -47,6 +47,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.height
 import coil3.compose.AsyncImage
+import com.lylo.tablet.BuildConfig
 import com.lylo.tablet.R
 import com.lylo.tablet.data.Brand
 import com.lylo.tablet.data.rememberSecondaryLogoUrl
@@ -184,6 +185,14 @@ private fun HeroSection(
                 .background(
                     Brush.verticalGradient(listOf(com.lylo.tablet.ui.theme.LyloBackgroundDark.copy(alpha = 0.4f), com.lylo.tablet.ui.theme.LyloBackgroundDark.copy(alpha = 0.6f))),
                 ),
+        )
+
+        // Version installée (versionName de app/build.gradle.kts).
+        Text(
+            "v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
         )
 
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {

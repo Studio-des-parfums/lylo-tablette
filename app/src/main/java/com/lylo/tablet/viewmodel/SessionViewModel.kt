@@ -290,13 +290,18 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
                 "answer_saved" -> {
                     _hiddenChoices.value = emptyList()
+                    // Quitte le récapitulatif pour réafficher la grille de la question suivante.
+                    _confirmationData.value = null
+                    _sessionState.value = SessionState.QUESTIONNAIRE
                     val questionId = root["question_id"]?.jsonPrimitive?.content?.toIntOrNull() ?: return
                     val top2 = root["top_2"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
                     val bottom2 = root["bottom_2"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
-                    val isNew = _answers.value.none { it.questionId == questionId }
-                    if (isNew) _currentQuestionIndex.value += 1
                     _answers.value = _answers.value.filterNot { it.questionId == questionId } +
                         AnswerSaved(questionId, top2, bottom2)
+                    // Index dérivé de la question répondue : un compteur dérive si un événement
+                    // est manqué ou dupliqué.
+                    val answeredIndex = _questions.value.indexOfFirst { it.id == questionId }
+                    if (answeredIndex != -1) _currentQuestionIndex.value = answeredIndex + 1
                 }
 
                 "formulas_generated" -> {
